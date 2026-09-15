@@ -102,16 +102,19 @@ spec:
               cpu: "1"
               memory: 512Mi
           readinessProbe:
-            # **`/healthz` is a constant 200 on this server, and that is the argued case rather
-            # than the fleet default.** Everywhere else here the route is real readiness — 503
-            # until a corpus, a rule table or a backend loads. This server has none of those to
-            # load, so `app.py` passes no `readiness=` callable and the route can only answer that
-            # the process is serving. Writing a probe anyway would check that a module *imports*,
-            # which the process already proved by starting, and
-            # `D-2026-09-12-a-readiness-check-that-does-not-run-the-thing-is-not-a-readiness-check`
-            # is exactly about that shape. The probe stays because the route still catches a pod
-            # that is up but not listening; `tests/test_server.py` asserts the absence of the
-            # callable, so a corpus arriving here turns that test red instead of inheriting a 200.
+            # **`/healthz` here recomputes published values rather than loading a corpus**, which
+            # is what a server with nothing to load still owes
+            # (`D-2026-09-15-a-server-with-nothing-to-load-still-has-something-to-verify`). This
+            # comment used to say the opposite — that the route is a constant 200 and `app.py`
+            # passes no `readiness=` callable — which was this server's *first* argument and was
+            # refused by the fleet invariant before it shipped. The callable has been there since;
+            # the comment outlived the argument it was describing, which is the defect the record
+            # above is named for, happening to that record's own server.
+            #
+            # What it verifies: `engine/selftest.py` puts known cases through the real public
+            # functions and compares against values published independently of this code, because
+            # the atomic-weight table and the screening bands are a vendored corpus that happens to
+            # live in Python source, and a transposed digit in one is invisible.
             httpGet:
               path: /healthz
               port: http
