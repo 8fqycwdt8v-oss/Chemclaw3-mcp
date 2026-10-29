@@ -456,6 +456,9 @@ def test_a_run_that_ignores_the_cpu_signal_still_dies_on_the_wall_clock() -> Non
     assert "wall-clock" in (outcome.error or "")
 
 
+@pytest.mark.skipif(
+    sys.platform == "darwin", reason="Darwin refuses RLIMIT_AS; the container bounds memory"
+)
 def test_memory_is_bounded() -> None:
     """A single huge allocation is refused rather than taking the node's memory with it."""
     outcome = run("result = len(bytearray(8 * 1024**3))", limits=_fast())
@@ -579,8 +582,10 @@ def _a_second_uid_is_reachable() -> bool:
 #: environment cannot provide one, because a silently-permanent skip is how a control stops being
 #: checked without anybody deciding that.
 _needs_a_second_uid = pytest.mark.skipif(
-    os.geteuid() == 0 and not _a_second_uid_is_reachable(),
+    not sys.platform.startswith("linux")
+    or (os.geteuid() == 0 and not _a_second_uid_is_reachable()),
     reason=(
+        "needs Linux (the `prctl` seal), and as uid 0 a reachable second user: "
         "running as uid 0 of a single-uid user namespace (the `offline` lane's `unshare "
         "--map-root-user`): there is no unprivileged user to drop to, and as root the assertion "
         "would test the kernel rather than this server's seal. Proven in the `check` lane."
@@ -690,7 +695,7 @@ def test_each_call_gets_its_own_scratch_directory_and_leaves_none_behind() -> No
     )
     second = run(_ESCAPED + "result = os.getcwd()", limits=_fast())
     working, tmpdir, home = json.loads(first.result_json or "null")
-    assert working == tmpdir == home
+    assert Path(working).resolve() == Path(tmpdir).resolve() == Path(home).resolve()
     assert json.loads(second.result_json or "null") != working
     assert not Path(working).exists()
     assert not Path(json.loads(second.result_json or "null")).exists()
