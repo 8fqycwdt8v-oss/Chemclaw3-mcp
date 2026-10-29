@@ -204,8 +204,13 @@ def _set(which: int, value: int) -> None:
 
 
 def _apply_static_limits(limits: dict[str, Any]) -> None:
-    """The bounds that cannot break an import, applied before anything heavy is loaded."""
-    _set(resource.RLIMIT_AS, int(limits["memory_bytes"]))
+    """The bounds that cannot break an import, applied before anything heavy is loaded.
+
+    Darwin refuses every finite `RLIMIT_AS` (`ValueError`), so a developer's Mac runs without the
+    address-space bound; the container's memory limit is the bound wherever this is deployed.
+    """
+    if sys.platform != "darwin":
+        _set(resource.RLIMIT_AS, int(limits["memory_bytes"]))
     _set(resource.RLIMIT_FSIZE, int(limits["file_bytes"]))
     _set(resource.RLIMIT_NOFILE, int(limits["open_files"]))
 
