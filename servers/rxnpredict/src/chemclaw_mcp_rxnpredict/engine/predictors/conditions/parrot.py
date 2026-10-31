@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 class ParrotConditions(BaseConditionsPredictor):
     name = "parrot"
+    asset = ("PARROT_MODEL_PATH", ("parrot", "uspto_condition"))
     description = "Parrot transformer condition predictor (Wang 2023)."
     citation = "Wang et al., Research 2023, 6:0231 (wangxr0526/Parrot)"
     extras_install = "parrot"

@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 class T5ChemForward(BaseForwardPredictor):
     name = "t5chem"
+    asset = ("T5CHEM_MODEL_PATH", ("t5chem", "USPTO_500_MT", "product"))
     description = "T5Chem multi-task transformer, forward prediction head (Lu 2022)."
     citation = "Lu & Zhang, J. Chem. Inf. Model. 2022, 62, 1376 (HelloJocelynLu/t5chem)"
     extras_install = "t5chem"

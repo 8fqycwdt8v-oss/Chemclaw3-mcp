@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 class GraphRxnForward(BaseForwardPredictor):
     name = "graphrxn"
+    asset = ("GRAPHRXN_MODEL_PATH", ("graphrxn", "model.pt"))
     description = "GraphRXN — graph-based reaction encoder (Yan 2023)."
     citation = "Yan et al., J. Cheminform. 2023, 15:91 (jidushanbojue/GraphRXN)"
     extras_install = "graphrxn"

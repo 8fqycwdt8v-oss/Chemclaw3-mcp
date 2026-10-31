@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 class MeganForward(BaseForwardPredictor):
     name = "megan"
+    asset = ("MEGAN_MODEL_PATH", ("megan", "uspto_50k_forward"))
     description = "MEGAN — Molecule Edit Graph Attention Network (Sacha 2021)."
     citation = "Sacha et al., J. Chem. Inf. Model. 2021, 61, 3273 (molecule-one/megan)"
     extras_install = "megan"

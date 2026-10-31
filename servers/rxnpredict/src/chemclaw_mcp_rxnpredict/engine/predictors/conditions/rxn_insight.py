@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 class RxnInsightConditions(BaseConditionsPredictor):
     name = "rxn_insight"
+    # The reference reactions Rxn-INSIGHT ranks conditions from (Zenodo 10171745, CC-BY-4.0).
+    asset = ("RXN_INSIGHT_DATASET", ("rxn_insight", "uspto_rxn_insight.gzip"))
     description = (
         "Rxn-INSIGHT — rule + similarity based condition suggestion using "
         "bond-electron matrices (Rodobbe 2024)."

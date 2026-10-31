@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 class TwoStageDNNConditions(BaseConditionsPredictor):
     name = "two_stage_dnn"
+    asset = ("TWO_STAGE_DNN_MODEL_PATH", ("two_stage_dnn",))
     description = "Two-stage DNN feasible reaction condition predictor (Chen & Li 2024)."
     citation = "Chen & Li, J. Cheminform. 2024, 16:11"
     extras_install = "two_stage_dnn"
