@@ -26,7 +26,7 @@ loads beside the manifest this fleet owns.
 | --- | --- | --- |
 | `screen_hazards` | Is this safe to run today? | 11 structural SMARTS motifs plus 5 pairwise incompatibilities checked across a reaction's components |
 | `screen_genotoxic_alerts` | Will this need a mutagenic-impurity control strategy? | 9 DNA-reactive structural alerts plus the nitrosamine formation route |
-| `ich_impurity_limit` | What is the number? | ICH Q3C residual-solvent classes and limits; ICH Q3D elemental-impurity PDEs |
+| `ich_impurity_limit` | What is the number? | ICH Q3C residual-solvent classes and limits; ICH Q3D elemental-impurity PDEs; ICH M7(R2) acceptable intakes by treatment duration; ICH Q3A(R2) thresholds; NDMA and the FDA default nitrosamine intake |
 
 All three are `read_only`, and they must stay open under an unapproved plan for a reason beyond
 convenience: a hazard screen, an alert list and a published limit are exactly the checks a chemist
@@ -105,6 +105,7 @@ that is a copy of `chem`'s reagent table (see below).
 | `data/genotox/genotox_alerts.yaml` | 9 DNA-reactive alerts + 1 formation pair | Ashby & Tennant 1988, Benigni & Bossa 2011, ICH M7(R2) 2023, EMA 2020 |
 | `data/ich_q3c/ich_q3c.yaml` | 62 residual solvents, classes and limits | ICH Q3C(R9), Tables 1/2/3 |
 | `data/ich_q3d/ich_q3d.yaml` | 21 elements, three route PDEs each | ICH Q3D(R2), Appendix 2 Table A.2.1 |
+| `data/ich_thresholds/ich_thresholds.yaml` | M7(R2) Tables 2 and 3, Q3A(R2) Attachment 1, NDMA and the FDA default AI | ICH M7(R2) (adopted 3 April 2023), ICH Q3A(R2), FDA nitrosamine guidance Rev. 2 (Sept 2024); every other nitrosamine and Q3B are deliberately absent |
 
 **Refreshed by:** whoever changes one, in a pull request. There is no ingestion job. The ICH tables
 change when a guideline revision does, and that is a person reading the source document and editing

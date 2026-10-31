@@ -1,9 +1,11 @@
-"""ICH Q3C / Q3D limit lookup: the number comes from a vendored table or not at all.
+"""ICH limit lookup: the number comes from a vendored table or not at all.
 
-Two transcribed tables (`data/ich_q3c/`, `data/ich_q3d/`): Q3C residual-solvent classes and limits
-and Q3D elemental-impurity PDEs. Every row carries the guideline, revision and source table so a
-reader can check it. A substance not carried returns a miss — never a nearby or recalled value. This
-is not a risk assessment; it supplies the number that judgement needs.
+Three transcribed tables (`data/ich_q3c/`, `data/ich_q3d/`, `data/ich_thresholds/`): Q3C
+residual-solvent classes and limits, Q3D elemental-impurity PDEs, and the M7(R2) acceptable
+intakes, Q3A(R2) thresholds and FDA nitrosamine figures. Every row carries the guideline, revision
+and source table so a reader can check it. A substance not carried returns a miss — never a
+nearby or recalled value. This is not a risk assessment; it supplies the number that judgement
+needs.
 
 The tables are checksummed corpora rather than configurable (the values are fixed by the guideline),
 loaded through `read_table` so a truncated or swapped file is a named fault rather than a shorter
@@ -26,11 +28,14 @@ __all__ = [
     "Q3C_FILE",
     "Q3D_DIR",
     "Q3D_FILE",
+    "THRESHOLDS_DIR",
+    "THRESHOLDS_FILE",
     "ImpurityLimit",
     "ImpurityLimitLookup",
     "LimitValue",
     "Q3cTable",
     "Q3dTable",
+    "ThresholdTable",
     "impurity_limit",
     "index",
 ]
@@ -40,6 +45,8 @@ Q3C_DIR = _DATA_DIR / "ich_q3c"
 Q3C_FILE = "ich_q3c.yaml"
 Q3D_DIR = _DATA_DIR / "ich_q3d"
 Q3D_FILE = "ich_q3d.yaml"
+THRESHOLDS_DIR = _DATA_DIR / "ich_thresholds"
+THRESHOLDS_FILE = "ich_thresholds.yaml"
 
 
 class LimitValue(BaseModel):
@@ -86,7 +93,9 @@ class ImpurityLimitLookup(BaseModel):
         """A one-line summary for a human — and, on a miss, the sentence that prevents a guess."""
         if self.limit is None:
             return (
-                f"No entry for {self.query!r} in the transcribed ICH Q3C/Q3D tables. That means "
+                f"No entry for {self.query!r} in the transcribed ICH tables (Q3C solvents, Q3D "
+                "elements, M7 acceptable intakes, Q3A thresholds, NDMA and the FDA nitrosamine "
+                "default). That means "
                 "this system does not carry the number — not that no limit exists. Read it from "
                 "the guideline; do not state one from memory."
             )
@@ -151,6 +160,24 @@ class _Q3dElement(BaseModel):
     inhalation_pde_ug_per_day: float
 
 
+class _ThresholdRow(BaseModel):
+    """One guideline-level row: thresholds or intakes that are not a per-substance list."""
+
+    name: str = Field(min_length=1)
+    synonyms: list[str] = Field(default_factory=list)
+    guideline: str = Field(min_length=1)
+    table: str = Field(min_length=1)
+    limit_class: str = Field(min_length=1)
+    meaning: str = Field(min_length=1)
+    limits: list[LimitValue] = Field(min_length=1)
+
+
+class ThresholdTable(BaseModel):
+    """The parsed M7 / Q3A / nitrosamine file."""
+
+    rows: list[_ThresholdRow] = Field(min_length=1)
+
+
 class Q3dTable(BaseModel):
     """The parsed elemental-impurity file."""
 
@@ -194,6 +221,7 @@ def index() -> dict[str, ImpurityLimit]:
     """
     q3c = read_table(Q3C_DIR, Q3C_FILE, Q3cTable)
     q3d = read_table(Q3D_DIR, Q3D_FILE, Q3dTable)
+    thresholds = read_table(THRESHOLDS_DIR, THRESHOLDS_FILE, ThresholdTable)
     built: dict[str, ImpurityLimit] = {}
     for solvent in q3c.solvents:
         note = q3c.classes[solvent.solvent_class]
@@ -249,11 +277,24 @@ def index() -> dict[str, ImpurityLimit]:
                 citation=f"{q3d.guideline}, {q3d.table}",
             ),
         )
+    for row in thresholds.rows:
+        _register(
+            built,
+            [row.name, *row.synonyms],
+            ImpurityLimit(
+                substance=row.name,
+                guideline=row.guideline,
+                limit_class=row.limit_class,
+                class_meaning=row.meaning,
+                limits=row.limits,
+                citation=f"{row.guideline}, {row.table}",
+            ),
+        )
     return built
 
 
 def impurity_limit(substance: str) -> ImpurityLimitLookup:
-    """Look up one substance in the transcribed ICH Q3C / Q3D tables.
+    """Look up one substance or guideline table in the transcribed ICH tables.
 
     Accepts the guideline's spelling, an element symbol, an abbreviation or a SMILES; an unmatched
     query is resolved through the reagent table first (`THF`, `C1CCOC1` → tetrahydrofuran). A miss

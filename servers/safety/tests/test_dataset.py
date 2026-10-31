@@ -30,6 +30,7 @@ CORPORA = [
     (genotox.ALERTS_DIR, genotox.ALERTS_FILE),
     (ich.Q3C_DIR, ich.Q3C_FILE),
     (ich.Q3D_DIR, ich.Q3D_FILE),
+    (ich.THRESHOLDS_DIR, ich.THRESHOLDS_FILE),
 ]
 
 

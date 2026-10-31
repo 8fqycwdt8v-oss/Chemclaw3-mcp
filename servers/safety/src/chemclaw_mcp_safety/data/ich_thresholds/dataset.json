@@ -1,0 +1,10 @@
+{
+  "name": "ich-m7-q3a-nitrosamine-thresholds",
+  "version": "0.1.0",
+  "licence": "Transcribed figures from ICH guidelines and an FDA guidance. ICH permits reproduction of its guidelines for non-commercial use with the source acknowledged, which the per-row citation does on every answer this table produces; ICH holds the copyright in the guideline documents themselves. The FDA guidance is a US government work. A commercial redistribution of this file needs ICH's own terms checked rather than this sentence.",
+  "retrieved_from": "Read out of the guideline texts on 2026-10-30: ICH M7(R2) Final version adopted 3 April 2023 (Section 7.3 Table 2, Section 7.4 Table 3); ICH Q3A(R2) Attachment 1; FDA Control of Nitrosamine Impurities in Human Drugs, Revision 2, September 2024. Nothing is fetched at runtime and no address here is read by any code.",
+  "description": "Three rows: the ICH M7(R2) acceptable intakes of a mutagenic impurity by duration of treatment (individual and total for three or more impurities), the ICH Q3A(R2) reporting, identification and qualification thresholds by maximum daily dose, and the FDA nitrosamine figures the guidance text itself states (NDMA about 96 ng/day, a 26.5 ng/day default and the ppm conversion). THREE DELIBERATE OMISSIONS TRAVEL WITH THIS FILE AND MUST NOT BE DROPPED. (1) Every other nitrosamine's AI limit is ABSENT: FDA publishes them on a web page that changes, so NDEA and the rest return a miss saying 'read the current FDA list' rather than a recalled number. (2) ICH Q3B(R2) degradation-product thresholds are absent. (3) M7's compound-specific limits and Class 3 control options are assessments, not table values. A limit is not a risk assessment and not a control strategy.",
+  "sha256": "58a2694ddafb5d3379aa9ec82dc458351c3d8d543a3cdb7f0061f796d512848a",
+  "refresh_owner": "team:chemclaw3-mcp-maintainers",
+  "refresh_cadence": "P12M"
+}
