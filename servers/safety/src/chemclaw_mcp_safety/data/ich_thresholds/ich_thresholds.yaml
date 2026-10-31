@@ -1,0 +1,126 @@
+# ICH M7(R2) acceptable intakes, ICH Q3A(R2) impurity thresholds and the FDA nitrosamine default
+# — a transcription, not a model.
+#
+# The companion of `ich_q3c.yaml` and `ich_q3d.yaml`, added because a live run asked "what is the
+# acceptable intake of a mutagenic impurity for six months of treatment?", "what are the Q3A
+# identification and qualification thresholds at 1 g/day?" and "what is the limit for NDMA?", and
+# this tool had no row for any of them: it told the model not to state a number from memory, so the
+# answer either refused or recited one with no citation. The values below were read out of the
+# guideline texts, not recalled:
+#
+# - ICH M7(R2), Final version, adopted 3 April 2023: Section 7.3 Table 2 (acceptable intakes for an
+#   individual impurity) and Section 7.4 Table 3 (acceptable total daily intakes for multiple
+#   impurities).
+# - ICH Q3A(R2), Impurities in New Drug Substances: Attachment 1 (thresholds) and its three
+#   footnotes.
+# - FDA, Control of Nitrosamine Impurities in Human Drugs, Guidance for Industry, Revision 2,
+#   September 2024: the statement that 26.5 ng/day is the AI limit when none can be determined, the
+#   conversion ppm = AI (ng/day) / MDD (mg), and the NDMA derivation in the appendix (about 96
+#   ng/day).
+#
+# **Deliberately not transcribed**, and why:
+#
+# - **Every other nitrosamine's AI limit.** FDA publishes them on a web page that changes, and the
+#   guidance text carries only the NDMA derivation and the default above. A miss on NDEA says "read
+#   the current FDA list", which is true; a recalled number would be a limit with nothing behind it.
+# - **ICH Q3B(R2) thresholds for degradation products in drug products**, whose bands were not
+#   re-read here.
+# - **M7's compound-specific limits** (Class 1, Section 7.2) and the Class 3 control options. Those
+#   are assessments, not table values.
+#
+# A threshold or an acceptable intake is an exposure or reporting limit, not a control strategy and
+# not a risk assessment. This file supplies the number that judgement needs, and nothing more.
+
+rows:
+  - name: ICH M7 acceptable intake of a mutagenic impurity (less than lifetime)
+    synonyms:
+      - ICH M7
+      - M7
+      - ICH M7(R2)
+      - TTC
+      - threshold of toxicological concern
+      - mutagenic impurity
+      - mutagenic impurity limit
+      - mutagenic impurity acceptable intake
+      - genotoxic impurity limit
+      - DNA reactive impurity
+    guideline: >-
+      ICH M7(R2), Assessment and Control of DNA Reactive (Mutagenic) Impurities in Pharmaceuticals
+      to Limit Potential Carcinogenic Risk, Final version, adopted 3 April 2023
+    table: Section 7.3 Table 2 (individual impurity) and Section 7.4 Table 3 (multiple impurities)
+    limit_class: Class 2 and Class 3 impurities (no compound-specific data)
+    meaning: >-
+      The TTC-based acceptable intake of a mutagenic impurity depends on how long a patient is
+      treated. 1.5 µg/day protects a lifetime of daily exposure; the guideline spreads the same
+      cumulative dose over fewer days for shorter treatment, which allows a higher daily intake.
+      For intermittent dosing the duration is read from the number of dosing days, not the span.
+      Table 2 applies to each individual impurity; Table 3 is the total when three or more Class 2
+      or Class 3 impurities are specified on the drug substance. Class 1 impurities (known
+      carcinogens) use compound-specific limits and are not counted in the total.
+    limits:
+      - {basis: "individual impurity, treatment duration < 1 month", value: 120, unit: "µg/day"}
+      - {basis: "individual impurity, treatment duration > 1 to 12 months", value: 20, unit: "µg/day"}
+      - {basis: "individual impurity, treatment duration > 1 to 10 years", value: 10, unit: "µg/day"}
+      - {basis: "individual impurity, treatment duration > 10 years to lifetime", value: 1.5, unit: "µg/day"}
+      - {basis: "total of three or more Class 2/3 impurities, duration < 1 month", value: 120, unit: "µg/day"}
+      - {basis: "total of three or more Class 2/3 impurities, duration > 1 to 12 months", value: 60, unit: "µg/day"}
+      - {basis: "total of three or more Class 2/3 impurities, duration > 1 to 10 years", value: 30, unit: "µg/day"}
+      - {basis: "total of three or more Class 2/3 impurities, duration > 10 years to lifetime", value: 5, unit: "µg/day"}
+
+  - name: ICH Q3A(R2) impurity thresholds for a new drug substance
+    synonyms:
+      - ICH Q3A
+      - Q3A
+      - Q3A(R2)
+      - impurity thresholds
+      - reporting threshold
+      - identification threshold
+      - qualification threshold
+      - organic impurity threshold
+    guideline: ICH Q3A(R2), Impurities in New Drug Substances
+    table: Attachment 1 (Thresholds)
+    limit_class: Organic impurities in a new drug substance
+    meaning: >-
+      Thresholds are set by the maximum daily dose of the drug substance (the amount administered
+      per day). Above the reporting threshold an impurity is reported, above the identification
+      threshold it is identified, above the qualification threshold it is qualified for safety. At
+      a maximum daily dose of 2 g/day or less the identification and qualification thresholds are
+      the percentage OR the absolute daily intake shown, whichever is lower. Higher reporting
+      thresholds should be scientifically justified, and lower thresholds can be appropriate if the
+      impurity is unusually toxic.
+    limits:
+      - {basis: "reporting threshold, maximum daily dose <= 2 g/day", value: 0.05, unit: "%"}
+      - {basis: "identification threshold, maximum daily dose <= 2 g/day (or the 1.0 mg/day intake below, whichever is lower)", value: 0.10, unit: "%"}
+      - {basis: "identification threshold, maximum daily dose <= 2 g/day, absolute intake (applies when lower than the percentage)", value: 1.0, unit: "mg/day"}
+      - {basis: "qualification threshold, maximum daily dose <= 2 g/day (or the 1.0 mg/day intake below, whichever is lower)", value: 0.15, unit: "%"}
+      - {basis: "qualification threshold, maximum daily dose <= 2 g/day, absolute intake (applies when lower than the percentage)", value: 1.0, unit: "mg/day"}
+      - {basis: "reporting threshold, maximum daily dose > 2 g/day", value: 0.03, unit: "%"}
+      - {basis: "identification threshold, maximum daily dose > 2 g/day", value: 0.05, unit: "%"}
+      - {basis: "qualification threshold, maximum daily dose > 2 g/day", value: 0.05, unit: "%"}
+
+  - name: N-Nitrosamine impurities (NDMA and the FDA default AI limit)
+    synonyms:
+      - NDMA
+      - N-nitrosodimethylamine
+      - nitrosamine
+      - nitrosamines
+      - N-nitrosamine
+      - nitrosamine impurity
+      - nitrosamine default AI
+    guideline: >-
+      FDA, Control of Nitrosamine Impurities in Human Drugs, Guidance for Industry, Revision 2,
+      September 2024
+    table: Section on acceptable intake (AI) limits, and the NDMA derivation in the appendix
+    limit_class: Cohort-of-concern class (ICH M7(R2) section 8)
+    meaning: >-
+      An acceptable intake (AI) limit is quoted in ng/day and converted to a concentration with the
+      drug's maximum daily dose (MDD): ppm = AI (ng/day) / MDD (mg). The NDMA figure is FDA's
+      derivation from published carcinogenic potency (TD50) values for a 1 in 100,000 lifetime
+      risk. When no AI limit can be determined for a nitrosamine FDA recommends 26.5 ng/day. These
+      limits apply to a single nitrosamine; when more than one is present the total should not
+      exceed the AI limit of the most potent one, unless the flexible approach in the guidance's
+      appendix is used. FDA publishes the recommended AI limit for each other nitrosamine on its
+      nitrosamine web page; those are NOT carried here.
+    limits:
+      - {basis: "NDMA acceptable intake, FDA derivation (approximately)", value: 96, unit: "ng/day"}
+      - {basis: "default AI limit when none can be determined", value: 26.5, unit: "ng/day"}

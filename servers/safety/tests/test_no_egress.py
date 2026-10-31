@@ -28,7 +28,13 @@ def test_the_answers_come_from_the_vendored_corpora() -> None:
     """
     from chemclaw_mcp_safety.engine import genotox, ich, screen
 
-    for directory in (screen.RULES_DIR, genotox.ALERTS_DIR, ich.Q3C_DIR, ich.Q3D_DIR):
+    for directory in (
+        screen.RULES_DIR,
+        genotox.ALERTS_DIR,
+        ich.Q3C_DIR,
+        ich.Q3D_DIR,
+        ich.THRESHOLDS_DIR,
+    ):
         assert directory.is_relative_to(PACKAGE)
         assert (directory / "dataset.json").is_file()
     assert screen.screen_structure("CCCN=[N+]=[N-]").flags

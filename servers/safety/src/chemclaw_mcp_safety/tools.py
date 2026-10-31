@@ -110,15 +110,20 @@ async def screen_genotoxic_alerts(smiles: list[str]) -> AlertResult:
 
 @server.tool()
 async def ich_impurity_limit(substance: str) -> ImpurityLimitLookup:
-    """Look up an ICH Q3C residual-solvent limit or an ICH Q3D elemental-impurity PDE.
+    """Look up an ICH Q3C/Q3D limit, an M7 acceptable intake, Q3A thresholds or the NDMA intake.
 
-    Call this **whenever a number from either guideline is about to appear in an answer** — a
+    Call this **whenever a number from these guidelines is about to appear in an answer** — a
     residual-solvent class or concentration limit, a permitted daily exposure for a metal
-    catalyst. Do not recall one: a recalled limit that happens to be right is worse than a wrong
-    one, because it teaches the reader to trust the next.
+    catalyst, the acceptable intake of a mutagenic impurity by duration of treatment (ICH M7, also
+    `TTC`), the reporting/identification/qualification thresholds for a drug substance (ICH Q3A) or
+    the NDMA and default nitrosamine intake (FDA). Do not recall one: a recalled limit that happens
+    to be right is worse than a wrong one, because it teaches the reader to trust the next.
 
     Accepts the guideline's spelling, an element symbol, an abbreviation a chemist writes, or a
-    SMILES — `Pd`, `palladium`, `THF`, `2-MeTHF` and `C1CCOC1` all resolve.
+    SMILES — `Pd`, `palladium`, `THF`, `2-MeTHF` and `C1CCOC1` all resolve — and the guideline
+    names `M7`, `Q3A`, `TTC`, `NDMA`, `nitrosamine`. An intake in µg/day or ng/day becomes a
+    concentration by dividing by the maximum daily dose (µg/g = ppm). Other nitrosamines' limits
+    are not carried; a miss says so.
 
     A miss returns `limit: null` with a verdict saying so. That means these tables do not carry the
     substance, **not** that no limit exists; say exactly that and point at the guideline. Never
