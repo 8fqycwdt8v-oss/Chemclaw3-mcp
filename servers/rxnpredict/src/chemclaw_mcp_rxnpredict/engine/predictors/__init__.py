@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
+from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from mcp_server_kit import degradation
@@ -42,9 +44,35 @@ _CONDITIONS: dict[str, BaseConditionsPredictor] = {}
 _UNAVAILABLE: dict[str, Unavailable] = {}
 
 
+def missing_asset(predictor: BaseForwardPredictor | BaseConditionsPredictor) -> str | None:
+    """The sentence saying which files `predictor` needs and where they were not found, or `None`.
+
+    Read at registration, from the predictor's declared `asset`, so a predictor whose checkpoint was
+    never supplied is listed as unavailable instead of failing on its first call.
+    """
+    spec = predictor.asset
+    if spec is None:
+        return None
+    variable, parts = spec
+    from ..config import get_settings
+
+    configured = os.environ.get(variable)
+    path = Path(configured) if configured else get_settings().model_dir.joinpath(*parts)
+    if path.exists():
+        return None
+    return (
+        f"{predictor.name} needs files that this deployment does not have: nothing at {path}. "
+        f"Place them there or point {variable} at them."
+    )
+
+
 def register_forward(predictor: BaseForwardPredictor) -> None:
     if predictor.name in _FORWARD:
         raise ValueError(f"Duplicate forward predictor: {predictor.name}")
+    absent = missing_asset(predictor)
+    if absent is not None:
+        mark_unavailable(predictor.name, "forward", absent)
+        return
     _FORWARD[predictor.name] = predictor
     logger.info("Registered forward predictor: %s", predictor.name)
 
@@ -52,6 +80,10 @@ def register_forward(predictor: BaseForwardPredictor) -> None:
 def register_conditions(predictor: BaseConditionsPredictor) -> None:
     if predictor.name in _CONDITIONS:
         raise ValueError(f"Duplicate conditions predictor: {predictor.name}")
+    absent = missing_asset(predictor)
+    if absent is not None:
+        mark_unavailable(predictor.name, "conditions", absent)
+        return
     _CONDITIONS[predictor.name] = predictor
     logger.info("Registered conditions predictor: %s", predictor.name)
 

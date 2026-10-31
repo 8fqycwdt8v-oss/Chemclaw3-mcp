@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 class ReagentsMTConditions(BaseConditionsPredictor):
     name = "reagents_mt"
+    asset = ("REAGENTS_MT_MODEL_PATH", ("reagents_mt", "model.pt"))
     description = "Reagent prediction via Molecular Transformer (Andronov, Academich/reagents)."
     citation = "Andronov et al., reagents repo (Academich/reagents)"
     extras_install = "reagents_mt"

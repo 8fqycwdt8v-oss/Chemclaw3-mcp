@@ -14,6 +14,16 @@ Related: [`decisions/`](decisions/) — a row that turns into a decision leaves 
 
 ---
 
+## 0 — Found by a live run
+
+- [ ] **The `rxn_insight` conditions predictor calls an API the installed library does not have.**
+  `servers/rxnpredict/src/chemclaw_mcp_rxnpredict/engine/predictors/conditions/rxn_insight.py`
+  calls `module.suggest_conditions(rxn, top_n=...)` and `Reaction.suggest_conditions(top_n=...)`;
+  rxn-insight 0.1.3's `Reaction.suggest_conditions(df)` takes a DataFrame of reference reactions (the
+  1.5 GB USPTO file, Zenodo 10171745, CC-BY-4.0) and returns a dict of ranked DataFrames. Until the
+  dataset is supplied the predictor is reported unavailable with that path; rewriting the adapter
+  needs the file to test against, and a 1.5 GB frame will not fit the pod's 8 Gi without a plan.
+
 ## 1 — The resource-bound ratchet, where it stops
 
 - [ ] **A relaxation at `calc`'s atom ceiling spends its budget instead of converging.** At 450 atoms

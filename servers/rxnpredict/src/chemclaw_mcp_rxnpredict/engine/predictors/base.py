@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from abc import ABC, abstractmethod
+from typing import ClassVar
 
 from ..schemas import ConditionsPrediction, ForwardPrediction
 
@@ -22,6 +23,11 @@ class BasePredictor(ABC):
     description: str
     citation: str | None = None
     extras_install: str | None = None
+    # The files this predictor needs, as (environment variable that points at them, path under the
+    # model directory when the variable is unset). A predictor without them is reported unavailable
+    # at registration, with the path, rather than registering and failing on its first call while
+    # `list_available_models` says it is ready. `None` means the predictor needs no file here.
+    asset: ClassVar[tuple[str, tuple[str, ...]] | None] = None
 
     def __init__(self) -> None:
         self._loaded = False

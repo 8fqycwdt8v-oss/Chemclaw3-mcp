@@ -52,6 +52,10 @@ def _tokenize_smiles(smiles: str) -> str:
 
 class MolecularTransformerForward(BaseForwardPredictor):
     name = "molecular_transformer"
+    asset = (
+        "MOLECULAR_TRANSFORMER_MODEL_PATH",
+        ("molecular_transformer", "MIT_mixed_augm_model_average.pt"),
+    )
     description = "Molecular Transformer (Schwaller 2019), USPTO-MIT trained, OpenNMT-py."
     citation = "Schwaller et al., ACS Cent. Sci. 2019, 5, 1572 (pschwllr/MolecularTransformer)"
     extras_install = "molecular_transformer"

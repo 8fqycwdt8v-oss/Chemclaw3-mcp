@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 class ChemformerForward(BaseForwardPredictor):
     name = "chemformer"
+    asset = ("CHEMFORMER_MODEL_PATH", ("chemformer", "forward"))
     description = "Chemformer / MolBART forward prediction (Irwin 2022)."
     citation = "Irwin et al., Mach. Learn. Sci. Technol. 2022, 3 (MolecularAI/MolBART)"
     extras_install = None  # uses standard transformers from `reaction_t5` extra
