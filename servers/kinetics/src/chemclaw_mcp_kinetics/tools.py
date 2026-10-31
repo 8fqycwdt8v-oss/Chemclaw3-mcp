@@ -116,6 +116,15 @@ class BatchResult(BaseModel):
     """Conversion in an isothermal batch reactor."""
 
     conversion: float = Field(description="Fractional conversion, between 0 and 1 (0.9 = 90%).")
+    unit_note: str | None = Field(
+        default=None,
+        description=(
+            "Set when the answer is indistinguishable from a time-unit slip: conversion is 1 (or "
+            "0) to four places. This tool takes k per SECOND and time in SECONDS; a k read off a "
+            "per-minute or per-hour source and passed as is makes a slow reaction look finished. "
+            "Read it before reporting the reaction as complete."
+        ),
+    )
     basis: str
 
 
@@ -139,7 +148,49 @@ class ContinuousResult(BaseModel):
             "the slowest rate in the system."
         )
     )
+    unit_note: str | None = Field(
+        default=None,
+        description=(
+            "Set when both conversions are 1 (or 0) to four places, which is also what a "
+            "time-unit slip looks like: k is per SECOND and the residence time is in SECONDS. "
+            "Read it before reporting the reactor as fully converting."
+        ),
+    )
     basis: str
+
+
+#: A conversion this close to 1 (or 0) carries no information about k·t and is the signature of a
+#: unit slip; the live run of 2026-10-30 passed a per-minute rate as per-second and read "1.0".
+_SATURATED = 0.9999
+_UNMOVED = 1e-4
+
+
+def _unit_note(conversions: tuple[float, ...], *, ran: bool) -> str | None:
+    """A warning when every conversion is pinned at 1 or at 0 though the reaction was given time.
+
+    Args:
+        conversions: The conversion(s) the tool is about to report.
+        ran: Whether the reaction was given any time (a zero-time batch is 0 on purpose).
+
+    Returns:
+        The note, or `None` when the answer carries information about k·t.
+    """
+    if not ran:
+        return None
+    if all(c >= _SATURATED for c in conversions):
+        return (
+            "Conversion is 1 to four places. This tool takes k per SECOND and times in SECONDS: "
+            "a rate constant read off a per-minute source is 60 times too large here, a per-hour "
+            "one 3600 times, and either makes a slow reaction look finished. If k came from a "
+            "table or a fit, check its unit before saying the reaction goes to completion."
+        )
+    if all(c <= _UNMOVED for c in conversions):
+        return (
+            "Conversion is 0 to four places. This tool takes k per SECOND and times in SECONDS: "
+            "a time passed in minutes or hours instead makes a reaction that proceeds look inert. "
+            "If the time came from a procedure, convert it to seconds first."
+        )
+    return None
 
 
 class ProfilePoint(BaseModel):
@@ -353,13 +404,15 @@ def batch_conversion_after(
     Raises:
         ValueError: If a value is not positive or the order is negative.
     """
+    conversion = reactors.batch_conversion(
+        rate_constant=rate_constant,
+        initial_concentration=initial_concentration,
+        time_seconds=time_seconds,
+        order=order,
+    )
     return BatchResult(
-        conversion=reactors.batch_conversion(
-            rate_constant=rate_constant,
-            initial_concentration=initial_concentration,
-            time_seconds=time_seconds,
-            order=order,
-        ),
+        conversion=conversion,
+        unit_note=_unit_note((conversion,), ran=time_seconds > 0),
         basis=(
             f"integrated -dC/dt = k·C^{order:g} for an ideal isothermal batch reactor; perfect "
             "mixing, constant volume, no reverse reaction and no mass-transfer limitation"
@@ -486,6 +539,7 @@ def continuous_reactor_conversion(
         # Zero residence time is refused above; this guard keeps a later change to that bound from
         # becoming a ZeroDivisionError.
         plug_flow_advantage=plug / tank if tank > 0.0 else 1.0,
+        unit_note=_unit_note((plug, tank), ran=True),
         basis=(
             f"ideal isothermal reactors at order {order:g}: PFR by the integrated batch rate law "
             "with τ as time, CSTR by the steady-state balance C₀ - C = τ·k·Cⁿ at outlet "
