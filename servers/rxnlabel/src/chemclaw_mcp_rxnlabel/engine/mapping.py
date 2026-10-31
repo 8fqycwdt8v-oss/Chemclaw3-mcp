@@ -82,6 +82,23 @@ def construction_detail() -> str | None:
     return _FAILURE_DETAIL
 
 
+def mapper_input(reaction_smiles: str) -> str:
+    """`reaction_smiles` in the one shape RXNMapper reads: `reactants.agents>>products`.
+
+    The mapper rejects a reaction whose middle slot is filled (`rxn smiles is not a complete
+    reaction. Can't find the '>>'`), so every reaction recorded with an agent used to come back as
+    a failed map. The agents join the reactant side, which is also how the mapper was trained: it
+    then decides from the atoms which of them reach the product, and `contributing_reactants` reads
+    exactly that to split reactants from reagents. A string that is not `a>b>c` is passed on
+    unchanged, so the mapper's own refusal is the one recorded.
+    """
+    parts = reaction_smiles.split(">")
+    if len(parts) != 3:
+        return reaction_smiles
+    reactants, agents, products = parts
+    return f"{'.'.join(side for side in (reactants, agents) if side)}>>{products}"
+
+
 def map_reaction(reaction_smiles: str) -> MapResult:
     """The atom-mapped form of `reaction_smiles`, and whether the mapper failed producing it.
 
@@ -99,7 +116,9 @@ def map_reaction(reaction_smiles: str) -> MapResult:
     if mapper is None:
         return MapResult()
     try:
-        results = mapper.get_attention_guided_atom_maps([reaction_smiles], canonicalize_rxns=False)
+        results = mapper.get_attention_guided_atom_maps(
+            [mapper_input(reaction_smiles)], canonicalize_rxns=False
+        )
     # BLE001: blind on purpose and classified on the next line.
     except Exception as exc:  # noqa: BLE001
         cause = degradation.classify(exc)
