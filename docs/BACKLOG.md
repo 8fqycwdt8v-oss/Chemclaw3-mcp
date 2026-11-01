@@ -48,6 +48,23 @@ Related: [`decisions/`](decisions/) — a row that turns into a decision leaves 
 
 ## 2 — Corpora that are not yet licensed to exist
 
+## 2b — Reading structure pictures (`servers/ocsr`)
+
+- [ ] **Measure `ocsr` on real document crops, not RDKit depictions.** `servers/ocsr/scripts/evaluate.py`
+  draws its own images, the easy case DECIMER was trained on; the 86 / 90 and the 0.7 review threshold
+  (`servers/ocsr/src/chemclaw_mcp_ocsr/engine/recognise.py`) are unproven on scans, journal artwork and
+  photos. Needs 30+ crops with known structures from documents the site may share.
+- [ ] **Measure a reading's seconds on the 2-CPU pod.** `WORST_READING_SECONDS` in
+  `servers/ocsr/src/chemclaw_mcp_ocsr/engine/admission.py` is the Mac's slowest (2.6 s) doubled, an
+  estimate; the ceiling is derived from it.
+- [ ] **Other repository:** Chemclaw3 — **let a chemist's picture reach `structure_from_image`.**
+  Chemclaw3 refuses image uploads (`ingest/documents/parse.py`) and no connector code passes an
+  attachment's bytes into a tool argument, so `servers/ocsr/src/chemclaw_mcp_ocsr/tools.py` is
+  unreachable from a conversation. Needs an image upload kind and an attachment-to-argument path
+  (or an attachment handle this server resolves, which would be a contract change here).
+- [ ] **Find structures on a page.** `decimer-segmentation` pins TensorFlow ≤ 2.15.1 (numpy < 2), so
+  it cannot join `uv.lock`; `servers/ocsr/README.md` ("Not here") has the options.
+
 ## 3 — Consuming a server hosted elsewhere
 
 - [ ] **`retro` needs a classified manifest here and a verified bearer on its mounted MCP surface.**

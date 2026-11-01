@@ -236,6 +236,7 @@ read from `chemclaw.core.config`. The Helm keys are in that repository's
 | `unitops` | 8853 | `http://chemclaw-mcp-unitops:8853/mcp` | `CHEMCLAW_UNITOPS_TOKEN` | connector, manifest in Chemclaw3's image, **off** until enabled |
 | `suitability` | 8892 | `http://chemclaw-mcp-suitability:8892/mcp` | `CHEMCLAW_SUITABILITY_TOKEN` | connector, manifest in Chemclaw3's image, **off** until enabled |
 | `chembl` | 8862 | `http://chemclaw-mcp-chembl:8862/mcp` | `CHEMCLAW_CHEMBL_TOKEN` | connector, manifest in Chemclaw3's image, **off** until enabled |
+| `ocsr` | 8866 | `http://chemclaw-mcp-ocsr:8866/mcp` | `CHEMCLAW_OCSR_TOKEN` | connector, manifest in Chemclaw3's image, **off** until enabled |
 | `pyexec` | 8899 | `http://chemclaw-mcp-pyexec:8899/mcp` | `CHEMCLAW_PYEXEC_TOKEN` | connector, manifest in Chemclaw3's image, **off** until enabled |
 | `calc` | 8860 | `http://chemclaw-mcp-calc:8860/mcp` | `CHEMCLAW_CALC_TOKEN` | backend: `CHEMCLAW_CALC_SERVER_URL` |
 | `rxnlabel` | 8865 | `http://chemclaw-mcp-rxnlabel:8865/mcp` | `CHEMCLAW_RXNLABEL_TOKEN` | backend: `CHEMCLAW_RXNLABEL_SERVER_URL` |
@@ -245,7 +246,7 @@ read from `chemclaw.core.config`. The Helm keys are in that repository's
 ### Every fleet connector arrives in Chemclaw3's image
 
 Chemclaw3's image carries a `connector.yaml` for `chem`, `safety`, `rxnpredict`, `props`,
-`thermalsafety`, `kinetics`, `unitops`, `suitability`, `chembl` and `pyexec`. They are installed with the
+`thermalsafety`, `kinetics`, `unitops`, `suitability`, `chembl`, `ocsr` and `pyexec`. They are installed with the
 pinned `chemclaw-contracts` package, which this repository publishes, so the manifest, the tool
 list and the token variable are this repository's own. Nothing is mounted: Chemclaw3 refuses to
 start when one connector name is found in two directories, so a mount carrying a fleet connector's
@@ -270,12 +271,12 @@ The egress peer above matches the pods every Deployment the fleet chart renders 
 label. The chart takes either `egressDestinations` or `allowAnyDestination: true`, never both — a
 release already on the latter needs no entry.
 
-`props`, `thermalsafety`, `kinetics`, `unitops`, `suitability`, `chembl` and `pyexec` declare
+`props`, `thermalsafety`, `kinetics`, `unitops`, `suitability`, `chembl`, `ocsr` and `pyexec` declare
 `default_enabled: false` in their manifests. With an empty `CHEMCLAW_CONNECTORS_ENABLED` they are not
 bound. Naming one with `connectors.<name>.enabled: true` binds it. Each bound connector adds its tool
 schemas to the prompt of every model call, so enable only what a site uses.
 
-`chem`, `rxnpredict`, `kinetics` and `pyexec` list `queued:` tools. Chemclaw3 runs an interactive
+`chem`, `rxnpredict`, `kinetics`, `ocsr` and `pyexec` list `queued:` tools. Chemclaw3 runs an interactive
 Temporal worker for them, sized by `connectors.<name>.interactive`. Size it to the server's
 `replicas x admission ceiling` (see each README).
 

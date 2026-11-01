@@ -114,6 +114,13 @@ servers:
     liveDelay: 120
     scaleDownWindow: 600
     keda: true
+  ocsr: # DECIMER's two TensorFlow models, loaded at start-up; 4.5 GB peak measured (servers/ocsr/README.md)
+    port: 8866
+    requestTimeout: 30
+    resources: { requests: { cpu: "1", memory: 5Gi }, limits: { cpu: "2", memory: 6Gi } }
+    readyDelay: 15
+    scaleDownWindow: 600
+    keda: true
   suitability:
     port: 8892
     requestTimeout: 15
