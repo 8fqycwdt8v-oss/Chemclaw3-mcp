@@ -1,0 +1,13 @@
+{
+  "structure_from_image": {
+    "hand_drawn": {
+      "default": false,
+      "required": false,
+      "type": "boolean"
+    },
+    "image_base64": {
+      "required": true,
+      "type": "string"
+    }
+  }
+}

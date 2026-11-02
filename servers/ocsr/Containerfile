@@ -1,0 +1,129 @@
+# The `ocsr` server as one rootless image, with DECIMER's two models baked in.
+#
+# The build fetches the weights; the runtime cannot. `decimer` downloads a model it cannot find from
+# Zenodo, and the point of this server is that it never reaches anything at request time. So the
+# fetch happens once, in the `models` stage, under review: each archive is refused unless its
+# SHA-256 equals the digest pinned in `servers/ocsr/scripts/fetch_models.py`, and only the unpacked
+# model tree reaches the runtime image, read-only. At runtime `engine/backend.py` checks that the
+# files are present and that each `.model_url` marker equals the library's URL; it does not re-hash
+# the weights, which the build already did.
+FROM python:3.11-slim AS build
+
+WORKDIR /build
+# **The lock, because an image that re-resolves is an image nobody audited.**
+# `make deps-audit` reads `uv.lock`; until this line existed no Containerfile in this repository
+# copied it, so all seven re-resolved independently from the open lower bounds in each
+# `pyproject.toml`. Measured 2026-08-28 against the `rxnpredict` image: 11 of 100 packages differed
+# from the export the audit reads, `pandas` by a major version — so the supply-chain gate proved a
+# property of a file and not of anything shipped
+# (`D-2026-09-13-an-audit-of-a-lockfile-no-image-reads-audits-nothing`).
+COPY pyproject.toml uv.lock /build/
+COPY packages/mcp_server_kit /build/packages/mcp_server_kit
+COPY packages/chemclaw_contracts /build/packages/chemclaw_contracts
+COPY servers/ocsr /build/servers/ocsr
+
+# Wheels, not an editable install: what ships is what a `pip install` of the two packages produces,
+# which is also what the tests import. RDKit and TensorFlow ship manylinux wheels, so nothing is compiled here.
+# Two `pip wheel` passes with the build backend installed in front of them, and the split is the
+# point. The first pass resolves *nothing*: every third-party version and hash comes from `uv.lock`
+# by way of `uv export --frozen`, so what this image installs is what `make deps-audit` read. The
+# second builds the two workspace packages `--no-deps`, because their dependencies are already in
+# the wheelhouse and letting pip look again is exactly the re-resolution this replaced.
+#
+# **`--no-build-isolation` on the second pass is what makes the backend the lock's rather than the
+# day's.** Both workspace distributions declare `build-system.requires = ["hatchling"]` with no
+# bound, so without it pip fetches a backend from PyPI at this moment — unhashed, absent from
+# `uv.lock`, and then *executed*. Measured across hatchling 1.21.1 and 1.32.3 on this workspace:
+# identical member sets and byte-identical payloads, with `WHEEL`, `METADATA` and `RECORD` differing
+# — `Metadata-Version: 2.1` against `2.5`. So the backend decides the metadata a wheel advertises
+# itself with, which is a smaller harm than a dropped corpus and is still a build whose output is a
+# function of the date (`D-2026-09-18-a-backend-that-writes-the-metadata-is-a-dependency-of-the-wheel`).
+#
+# `uv` is pinned only by a range: `--frozen` means the *resolution* cannot drift whichever
+# version runs, and a `uv` that changed this CLI would fail the build loudly rather than
+# quietly ship a different closure.
+RUN python -m pip install --no-cache-dir --upgrade pip "uv>=0.8.17,<1" \
+    && uv export --frozen --package chemclaw-mcp-ocsr --extra model --no-dev --no-emit-workspace \
+         --format requirements-txt -o /build/requirements.txt \
+    && uv export --frozen --only-group build --no-emit-workspace \
+         --format requirements-txt -o /build/build-requirements.txt \
+    && python -m pip install --no-cache-dir --require-hashes -r /build/build-requirements.txt \
+    && python -m pip wheel --no-cache-dir --wheel-dir /wheels \
+         --require-hashes -r /build/requirements.txt \
+    && python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --wheel-dir /wheels \
+        ./packages/chemclaw_contracts ./packages/mcp_server_kit "./servers/ocsr[model]"
+
+# The one sanctioned moment this server reaches a network, in a stage that is thrown away. The script
+# uses only the standard library and runs with `-I`, so the egress guard is not loaded here and
+# nothing beside the script is imported: the bound is the SHA-256 pinned for each archive, and a
+# mismatch fails the build. `MCP_EGRESS_ALLOW` is the script's tripwire against running outside a
+# build; it appears in no runtime environment and in no deployment.
+FROM python:3.11-slim AS models
+COPY servers/ocsr/scripts/fetch_models.py /fetch/fetch_models.py
+ARG MODEL_HOSTS=zenodo.org
+RUN mkdir -p /opt/models \
+    && MCP_EGRESS_ALLOW="${MODEL_HOSTS}" PYSTOW_HOME=/opt/models \
+       python -I /fetch/fetch_models.py
+
+FROM python:3.11-slim
+
+# **A numeric UID, in group 0, with `HOME` on the scratch mount** — the OpenShift arbitrary-UID
+# convention. The number is what lets a kubelet verify `runAsNonRoot` against the image; no
+# Deployment pins it, because `restricted-v2` assigns a UID from the namespace's range (always
+# with GID 0) and rejects any other. Such a UID has no `/etc/passwd` entry, so a runtime would set
+# `HOME=/`; `/tmp` is the one path every Deployment mounts writable, whatever the UID.
+ARG UID=1001
+RUN useradd --uid ${UID} --gid 0 --create-home --shell /usr/sbin/nologin app
+ENV HOME=/tmp
+
+COPY --from=build /wheels /wheels
+COPY --from=models /opt/models /opt/models
+RUN python -m pip install --no-cache-dir --no-index --find-links=/wheels \
+        chemclaw-contracts mcp-server-kit "chemclaw-mcp-ocsr[model]" \
+    && rm -rf /wheels
+
+# **System libraries for two imports, and the import check after them.** `decimer` depends on
+# `opencv-python` (not the headless build), whose `cv2` extension links `libGL.so.1` and
+# `libgthread-2.0.so.0`; the readiness probe draws its aspirin with RDKit's drawing module, which
+# links `libXrender.so.1`, `libXext.so.6` and `libexpat.so.1` (the set `servers/chem` found).
+# `python:3.11-slim` carries none of them. Without them the image builds and the pod never becomes
+# ready (found by CI's image job on 2026-11-01); the check makes that a build failure instead.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libxrender1 libxext6 libexpat1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -c "import cv2, DECIMER.pre_process, rdkit.Chem.Draw; print('decimer importable')"
+
+USER ${UID}
+EXPOSE 8866
+
+# Where `decimer` and `engine/backend.py` look for the models, and the guard that catches anything
+# that still tries to fetch one. TensorFlow's own logging is kept to errors.
+ENV PYSTOW_HOME=/opt/models \
+    MCP_EGRESS_GUARD=on \
+    TF_CPP_MIN_LOG_LEVEL=2
+
+# **TensorFlow's thread pools, pinned to the pod's `limits.cpu`.** TensorFlow sizes them from the
+# node's cores, not the container's quota, so unpinned three admitted readings on a 32-core node run
+# about a hundred threads inside two CPUs. The pools are process-wide and every reading shares them,
+# so this caps what the whole process spends; `engine/backend.py` sets the same defaults and
+# `tests/test_threads.py` holds them to the chart.
+ENV TF_NUM_INTRAOP_THREADS=2 \
+    TF_NUM_INTEROP_THREADS=1 \
+    OMP_NUM_THREADS=2
+
+# The build this image is. `mcp_server_kit.app.server_revision` reads `MCP_SERVER_REVISION` and
+# carries it into the `initialize()` handshake's `serverInfo.version` and into `/healthz`, so a
+# caller learns which build answered without a second endpoint. Left unsupplied it reports
+# `"unknown"` — which is exactly what Chemclaw3's own revision field did for eight months, the field
+# and its test both present and no build ever setting the variable. So `tests/test_fleet_images.py`
+# asserts *this pair, in this file*: a provenance record nothing fills is one that quietly says
+# nothing. The release pipeline passes `--build-arg CHEMCLAW_REVISION=$(git rev-parse HEAD)`.
+ARG CHEMCLAW_REVISION=unknown
+ENV MCP_SERVER_REVISION=${CHEMCLAW_REVISION}
+
+# Longer start period than a light server's: TensorFlow and two SavedModels load (from start-up, in
+# `warm_up`) before the readiness probe can read its aspirin drawing.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s \
+    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8866/healthz').status==200 else 1)"
+
+CMD ["uvicorn", "chemclaw_mcp_ocsr.app:app", "--host", "0.0.0.0", "--port", "8866"]

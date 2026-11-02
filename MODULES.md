@@ -18,6 +18,7 @@ reads, because production has no egress. Nothing here duplicates a Chemclaw3 cap
 | `safety` | 8859 | **built** | Cited hazard, genotoxicity and ICH impurity tables. | Vendored, checksummed YAML corpora plus RDKit. |
 | `chembl` | 8862 | **built** | ChEMBL compound lookup (id, name, structure) and aggregated bioactivity summaries, each answer carrying its CC BY-SA 3.0 attribution. | A checksummed SQLite subset of ChEMBL 37 (**CC BY-SA 3.0**), built from EMBL-EBI's release at image build time; a small fixture is committed. |
 | `calc` | 8860 | **built** (backend; MCP and `/rpc`) | The semiempirical physics behind Chemclaw3's calculators (GFN2-xTB, CREST), as keyed primitives. | No dataset; programs and parameters in the image. |
+| `ocsr` | 8866 | **built** | A picture of one chemical structure read into SMILES (optical chemical structure recognition), checked by RDKit and flagged for review below a measured confidence. | DECIMER 2.8.1 (MIT) printed and hand-drawn TensorFlow models from Zenodo, checksum-pinned and baked in at build time. |
 | `rxnlabel` | 8865 | **built** (backend; MCP and `/rpc`) | Reaction and species representations, roles and named reactions. | RXNMapper checkpoint inside its hashed wheel. |
 | `suitability` | 8892 | **built** | USP <621> system suitability arithmetic from numbers a run already produced. | First-party formulas; no corpus. |
 | `pyexec` | 8899 | **built** | A bounded, offline Python analysis sandbox. | No dataset. |
@@ -44,7 +45,8 @@ pull request.
 | `kinetics` | 2 → 4 | 250m / 256Mi | 0.5 CPU, 0.5 Gi | 1 CPU, 1 Gi |
 | `unitops` | 2 → 4 | 250m / 256Mi | 0.5 CPU, 0.5 Gi | 1 CPU, 1 Gi |
 | `suitability` | 2 → 4 | 250m / 256Mi | 0.5 CPU, 0.5 Gi | 1 CPU, 1 Gi |
-| **fleet** | | | **10.5 CPU, 13 Gi** | **28 CPU, 31.5 Gi** |
+| `ocsr` | 2 → 4 | 1 / 5Gi | 2 CPU, 10 Gi | 4 CPU, 20 Gi |
+| **fleet** | | | **12.5 CPU, 23 Gi** | **32 CPU, 51.5 Gi** |
 
 ## Tranche 1 — Route and process engineering, still open
 

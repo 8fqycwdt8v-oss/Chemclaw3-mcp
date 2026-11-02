@@ -18,16 +18,15 @@ CREST search costs what its sampler is told to use. See `engine/admission.py`.
 from __future__ import annotations
 
 import asyncio
-import functools
 import logging
 import subprocess
-from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any, ParamSpec, TypeVar
 
 from mcp.server.fastmcp import FastMCP
+from mcp_server_kit.limits import admission_gate
 
 from chemclaw_mcp_calc.engine import crest_cli, crest_search, xtb_atomic, xtb_props
-from chemclaw_mcp_calc.engine.admission import ADMISSION_MARKER, Admission
+from chemclaw_mcp_calc.engine.admission import Admission
 from chemclaw_mcp_calc.engine.config import settings
 from chemclaw_mcp_calc.engine.descriptors import (
     DescriptorInput,
@@ -96,30 +95,13 @@ def _crest_slots() -> int:
     return settings.crest_threads or _admission.limit
 
 
-def _admitted(
-    work: Callable[_P, Awaitable[_T]], *, cost: Callable[[], int] = _one_slot
-) -> Callable[_P, Coroutine[Any, Any, _T]]:
-    """Bound how much CPU runs at once, refusing promptly when the pod is full.
-
-    Stamped with `ADMISSION_MARKER` so `tests/test_admission.py` checks the gated set against the
-    manifest's `state_changing` list. `asyncio.shield` releases the slot when the work finishes, not
-    when the caller stops waiting, since the worker thread keeps running and a retry would otherwise
-    land beside it. `functools.wraps` lets FastMCP read the real signature for the argument schema.
-    """
-
-    @functools.wraps(work)
-    async def _guarded(*args: _P.args, **kwargs: _P.kwargs) -> _T:
-        return await _admission.admit(
-            work(*args, **kwargs), lambda: _admission.acquire(work.__name__, cost())
-        )
-
-    setattr(_guarded, ADMISSION_MARKER, True)
-    return _guarded
-
-
-def _admitted_crest(work: Callable[_P, Awaitable[_T]]) -> Callable[_P, Coroutine[Any, Any, _T]]:
-    """`_admitted` for the two tools whose sampler is wider than one core (see `_crest_slots`)."""
-    return _admitted(work, cost=_crest_slots)
+# The admission decorators: `mcp_server_kit.limits.admission_gate` builds the work before it
+# charges, holds the slots until the worker finishes and stamps `ADMISSION_MARKER`. The gate and
+# the charge are looked up at call time, so a test that swaps `_admission` is the gate used.
+_admitted = admission_gate(lambda: _admission, lambda name: _admission.acquire(name, _one_slot()))
+_admitted_crest = admission_gate(
+    lambda: _admission, lambda name: _admission.acquire(name, _crest_slots())
+)
 
 
 __all__ = [
