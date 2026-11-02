@@ -10,18 +10,15 @@ load. Inference runs in worker threads so the event loop stays free.
 from __future__ import annotations
 
 import asyncio
-import functools
 import logging
-from collections.abc import Awaitable, Callable, Coroutine
 from typing import Annotated, Any, ParamSpec, TypeVar
 
 from mcp.server.fastmcp import FastMCP
 from mcp_server_kit import degradation
-from mcp_server_kit.limits import env_bound
+from mcp_server_kit.limits import admission_gate, env_bound
 from pydantic import Field
 
 from chemclaw_mcp_rxnpredict.engine.admission import (
-    ADMISSION_MARKER,
     DEFAULT_MAX_CONCURRENT_PREDICTIONS,
     Admission,
 )
@@ -192,39 +189,18 @@ def _conditions_ensemble_slots() -> int:
     return max(1, len(_conditions_predictors(None))) * inference_threads()
 
 
-def _admitted(
-    work: Callable[_P, Awaitable[_T]], *, cost: Callable[[], int] = _single_model_slots
-) -> Callable[_P, Coroutine[Any, Any, _T]]:
-    """Bound how much inference runs at once, refusing promptly when the pod is full.
-
-    Stamped with `ADMISSION_MARKER` so `tests/test_admission.py` checks the gated set against the
-    served surface. `asyncio.shield` releases slots when the work finishes, not when the caller
-    stops waiting, since cancellation does not stop the worker threads. `functools.wraps` is
-    required: FastMCP builds the argument schema from the wrapped signature.
-    """
-
-    @functools.wraps(work)
-    async def _guarded(*args: _P.args, **kwargs: _P.kwargs) -> _T:
-        return await _admission.admit(
-            work(*args, **kwargs), lambda: _admission.acquire(work.__name__, cost())
-        )
-
-    setattr(_guarded, ADMISSION_MARKER, True)
-    return _guarded
-
-
-def _admitted_forward_ensemble(
-    work: Callable[_P, Awaitable[_T]],
-) -> Callable[_P, Coroutine[Any, Any, _T]]:
-    """`_admitted` for the forward consensus, which costs one thread set per enabled predictor."""
-    return _admitted(work, cost=_forward_ensemble_slots)
-
-
-def _admitted_conditions_ensemble(
-    work: Callable[_P, Awaitable[_T]],
-) -> Callable[_P, Coroutine[Any, Any, _T]]:
-    """`_admitted` for the conditions consensus. See `_forward_ensemble_slots`."""
-    return _admitted(work, cost=_conditions_ensemble_slots)
+# The admission decorators: `mcp_server_kit.limits.admission_gate` builds the work before it
+# charges, holds the slots until the worker finishes and stamps `ADMISSION_MARKER`. The gate and
+# the charge are looked up at call time, so a test that swaps `_admission` is the gate used.
+_admitted = admission_gate(
+    lambda: _admission, lambda name: _admission.acquire(name, _single_model_slots())
+)
+_admitted_forward_ensemble = admission_gate(
+    lambda: _admission, lambda name: _admission.acquire(name, _forward_ensemble_slots())
+)
+_admitted_conditions_ensemble = admission_gate(
+    lambda: _admission, lambda name: _admission.acquire(name, _conditions_ensemble_slots())
+)
 
 
 def _survivors(

@@ -15,6 +15,7 @@ stop the worker thread, while refusing before work starts orphans nothing. A ref
 
 from __future__ import annotations
 
+from mcp_server_kit.limits import ADMISSION_MARKER as KIT_ADMISSION_MARKER
 from mcp_server_kit.limits import Admission as KitAdmission
 
 __all__ = [
@@ -24,9 +25,8 @@ __all__ = [
     "Admission",
 ]
 
-# The attribute `tools._admitted` stamps on a gated tool, and the only thing that tells the coverage
-# test which tools are gated — a name rather than a hand-kept list, as in `servers/chem`.
-ADMISSION_MARKER = "__admission_gated__"
+# The marker `admission_gate` stamps on a gated tool; the kit owns it, re-exported for the tests.
+ADMISSION_MARKER = KIT_ADMISSION_MARKER
 
 #: The worst legal RK4 integration, in seconds of CPU, taken from the top of its measured range.
 WORST_INTEGRATION_SECONDS = 2.0

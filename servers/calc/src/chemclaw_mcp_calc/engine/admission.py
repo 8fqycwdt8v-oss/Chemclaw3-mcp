@@ -18,13 +18,14 @@ The slot is held until the worker finishes (`asyncio.shield`), not just while th
 
 from __future__ import annotations
 
+from mcp_server_kit.limits import ADMISSION_MARKER as KIT_ADMISSION_MARKER
 from mcp_server_kit.limits import Admission as KitAdmission
 from mcp_server_kit.limits import AtCapacityError, at_capacity_marker
 
 __all__ = ["ADMISSION_MARKER", "AT_CAPACITY_MARKER", "Admission", "AtCapacityError"]
 
-# The attribute `tools._admitted` stamps on a gated tool, which the coverage test reads.
-ADMISSION_MARKER = "__admission_gated__"
+# The marker `admission_gate` stamps on a gated tool; the kit owns it, re-exported for the tests.
+ADMISSION_MARKER = KIT_ADMISSION_MARKER
 
 # "Full pod", not "bad input". At the head of the message, which survives transport wrapping and
 # which a caller's quoted arguments cannot reach. Chemclaw3 transcribes it as

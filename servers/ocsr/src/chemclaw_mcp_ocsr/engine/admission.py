@@ -16,6 +16,7 @@ while refusing before work starts orphans nothing. A refusal is a `ValueError`, 
 
 from __future__ import annotations
 
+from mcp_server_kit.limits import ADMISSION_MARKER as KIT_ADMISSION_MARKER
 from mcp_server_kit.limits import Admission as KitAdmission
 
 __all__ = [
@@ -26,8 +27,8 @@ __all__ = [
     "Admission",
 ]
 
-# Stamped by `tools._admitted` on a gated tool; the coverage test reads it to find the gated tools.
-ADMISSION_MARKER = "__admission_gated__"
+# The marker `admission_gate` stamps on a gated tool; the kit owns it, re-exported for the tests.
+ADMISSION_MARKER = KIT_ADMISSION_MARKER
 
 #: The environment variable the ceiling is read from, in `tools.py`.
 VARIABLE = "CHEMCLAW_OCSR_MAX_CONCURRENT_READINGS"
