@@ -1,0 +1,36 @@
+[project]
+name = "chemclaw-mcp-ocsr"
+version = "0.1.0"
+description = "MCP server: a picture of one chemical structure read into SMILES by DECIMER (optical chemical structure recognition)."
+requires-python = ">=3.11"
+# The core install is the image bounds and RDKit's check; the model is the `model` extra, because
+# TensorFlow is about 1 GB that only the image needs. Without it the server starts and its probe
+# says the model is not installed, which is every dev checkout and the workspace test suite.
+dependencies = [
+    "mcp-server-kit",
+    "numpy>=1.26",
+    "pillow>=10.0",
+    "rdkit>=2024.3.1",
+    "uvicorn[standard]>=0.32",
+]
+
+[project.optional-dependencies]
+# DECIMER 2.8.1 (MIT) and the TensorFlow it runs on. TensorFlow 2.20 is the newest it allows and the
+# first of its line built against numpy 2, which the rest of the workspace lock already holds.
+# Python 3.14 has no TensorFlow wheel, hence the marker.
+model = [
+    "decimer==2.8.1; python_version < '3.14'",
+    "tensorflow>=2.16,<2.21; python_version < '3.14'",
+]
+dev = ["httpx>=0.27", "pytest>=8.3", "pytest-asyncio>=0.24", "pyyaml>=6.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/chemclaw_mcp_ocsr"]
+
+
+[tool.uv.sources]
+mcp-server-kit = { workspace = true }

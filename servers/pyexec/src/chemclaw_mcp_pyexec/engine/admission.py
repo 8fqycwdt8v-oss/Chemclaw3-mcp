@@ -11,12 +11,13 @@ refusal is a `ValueError`, which `connector_app` passes to the caller verbatim.
 
 from __future__ import annotations
 
+from mcp_server_kit.limits import ADMISSION_MARKER as KIT_ADMISSION_MARKER
 from mcp_server_kit.limits import Admission as KitAdmission
 
 __all__ = ["ADMISSION_MARKER", "DEFAULT_MAX_CONCURRENT_RUNS", "Admission"]
 
-# Stamped by `tools._admitted` on a gated tool; the coverage test reads it to find the gated tools.
-ADMISSION_MARKER = "__admission_gated__"
+# The marker `admission_gate` stamps on a gated tool; the kit owns it, re-exported for the tests.
+ADMISSION_MARKER = KIT_ADMISSION_MARKER
 
 #: Default ceiling, and divisor of the pod's memory: one slot per core the Deployment grants.
 #: Overridable with `CHEMCLAW_PYEXEC_MAX_CONCURRENT_RUNS` (read in `tools.py`).

@@ -18,6 +18,7 @@ verbatim. The shape mirrors `servers/calc`'s admission; servers never import one
 
 from __future__ import annotations
 
+from mcp_server_kit.limits import ADMISSION_MARKER as KIT_ADMISSION_MARKER
 from mcp_server_kit.limits import Admission as KitAdmission
 
 __all__ = [
@@ -32,8 +33,8 @@ __all__ = [
     "Admission",
 ]
 
-# Stamped by `tools._admitted` on a gated tool; the coverage test reads it to find the gated tools.
-ADMISSION_MARKER = "__admission_gated__"
+# The marker `admission_gate` stamps on a gated tool; the kit owns it, re-exported for the tests.
+ADMISSION_MARKER = KIT_ADMISSION_MARKER
 
 #: The tools that share the ceiling. `tests/test_admission.py` holds this against the served surface
 #: in both directions, so a new heavy tool is either gated or argued there.

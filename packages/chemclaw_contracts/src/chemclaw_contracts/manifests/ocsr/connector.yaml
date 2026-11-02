@@ -1,0 +1,46 @@
+# The `ocsr` bundle, as Chemclaw3 reads it.
+#
+# This is a connector Chemclaw3 does **not** run (D-2026-08-09-a-connector-we-do-not-run).
+# Chemclaw3 installs this file as package data of the pinned `chemclaw-contracts`, so the capability
+# appears with no core edit and no copy: this manifest is the only declaration of the `ocsr` bundle.
+#
+# The URL below is the loopback dev default. A cluster address is set per deployment, by
+# `CHEMCLAW_CONNECTOR_URLS` or by `connectors.ocsr.url` in the Helm chart.
+name: ocsr
+contract_version: 1.0.0
+description: >-
+  Optical chemical structure recognition: a picture of one chemical structure (a cropped
+  screenshot, scan or photo of a printed or hand-drawn molecule) read into SMILES by the open-source
+  DECIMER model, checked by RDKit and graded with the model's own confidence. A reading is a machine
+  transcription of an image, not an identification, and low-confidence readings are flagged for a
+  chemist to check. R-groups, reaction schemes, text and whole pages are not read. Model weights are
+  baked into the image; no store, no durable state, and no network call at any point.
+
+endpoint:
+  transport: http
+  # A loopback dev default; the deployment moves it.
+  url: http://127.0.0.1:8866/mcp
+  health_url: http://127.0.0.1:8866/healthz
+  # One reading is about a second of CPU and the ceiling is derived so that every admitted reading
+  # finishes inside half of this (`engine/admission.py`); the bound stops a wedged model hanging a
+  # turn.
+  request_timeout: 30
+  auth:
+    mode: bearer
+    token_env: CHEMCLAW_OCSR_TOKEN
+  tools:
+    - structure_from_image
+  # A forward pass over the caller's image: nothing is written and nothing changes, so the tool stays
+  # open while a plan is being built. It is admission-gated for its cost, which is a different axis.
+  read_only:
+    - structure_from_image
+  # The one gated tool, queued by Chemclaw3 rather than refused when the pod is full — exactly the
+  # gated set, which `tests/test_fleet_manifests.py` holds.
+  queued:
+    inline_wait_seconds: 10
+    tools:
+      - structure_from_image
+
+# **Off unless a deployment names it in `CHEMCLAW_CONNECTORS_ENABLED`**
+# (`D-2026-09-20-declaring-a-capability-and-binding-it-are-different-decisions` in Chemclaw3).
+default_enabled: false
