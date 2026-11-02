@@ -8,16 +8,13 @@ inside the same thread, so a refused image costs a slot only for the millisecond
 from __future__ import annotations
 
 import asyncio
-import functools
-from collections.abc import Awaitable, Callable, Coroutine
-from typing import Annotated, Any, ParamSpec, TypeVar
+from typing import Annotated, ParamSpec, TypeVar
 
 from mcp.server.fastmcp import FastMCP
-from mcp_server_kit.limits import env_bound
+from mcp_server_kit.limits import admission_gate, env_bound
 from pydantic import Field
 
 from chemclaw_mcp_ocsr.engine.admission import (
-    ADMISSION_MARKER,
     DEFAULT_MAX_CONCURRENT_READINGS,
     VARIABLE,
     Admission,
@@ -43,21 +40,10 @@ _P = ParamSpec("_P")
 _T = TypeVar("_T")
 
 
-def _admitted(work: Callable[_P, Awaitable[_T]]) -> Callable[_P, Coroutine[Any, Any, _T]]:
-    """Bound how many readings run at once, refusing promptly when the pod is full.
-
-    Stamped with `ADMISSION_MARKER` so a test checks the gated set against the served surface; the
-    slot is released when the worker thread finishes, not when the caller stops waiting.
-    """
-
-    @functools.wraps(work)
-    async def _guarded(*args: _P.args, **kwargs: _P.kwargs) -> _T:
-        return await _admission.admit(
-            work(*args, **kwargs), lambda: _admission.acquire(work.__name__)
-        )
-
-    setattr(_guarded, ADMISSION_MARKER, True)
-    return _guarded
+# The admission decorators: `mcp_server_kit.limits.admission_gate` builds the work before it
+# charges, holds the slots until the worker finishes and stamps `ADMISSION_MARKER`. The gate and
+# the charge are looked up at call time, so a test that swaps `_admission` is the gate used.
+_admitted = admission_gate(lambda: _admission, lambda name: _admission.acquire(name))
 
 
 def _read(image_base64: str, hand_drawn: bool) -> Reading:

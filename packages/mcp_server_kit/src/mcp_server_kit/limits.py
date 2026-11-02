@@ -17,13 +17,14 @@ bound must stop the pod rather than refuse every request.
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import math
 import os
 import resource
 import threading
 from collections.abc import Awaitable, Callable, Coroutine
-from typing import Any, ClassVar, NamedTuple, TypeVar
+from typing import Any, ClassVar, NamedTuple, ParamSpec, TypeVar
 
 from mcp_server_kit.metrics import ADMISSION_CEILING, ADMISSION_IN_FLIGHT, ADMISSION_REFUSED
 
@@ -32,6 +33,7 @@ logger = logging.getLogger(__name__)
 _T = TypeVar("_T")
 
 __all__ = [
+    "ADMISSION_MARKER",
     "ATOMS_PER_KIB_OF_STACK",
     "MAX_ECHO_CHARS",
     "MAX_MOLECULE_ATOMS",
@@ -40,6 +42,7 @@ __all__ = [
     "AtCapacityError",
     "Slots",
     "TimeBudgetExceeded",
+    "admission_gate",
     "at_capacity_marker",
     "atom_count_error",
     "echo",
@@ -481,3 +484,40 @@ class Admission:
                 work.close()
             raise
         return await self.hold(work, charged)
+
+
+#: The attribute `admission_gate` stamps on a gated tool: how the fleet's tests find the gated set
+#: on the served surface rather than in a hand-kept list.
+ADMISSION_MARKER = "__admission_gated__"
+
+_P = ParamSpec("_P")
+
+
+def admission_gate(
+    gate: Callable[[], Admission], charge: Callable[[str], int]
+) -> Callable[[Callable[_P, Awaitable[_T]]], Callable[_P, Coroutine[Any, Any, _T]]]:
+    """A decorator that runs a tool through `gate()`'s `admit`, charged by `charge(tool name)`.
+
+    Both callables are looked up at call time, so a test that replaces the server's gate (or its
+    cost) is the gate the tool uses. The wrapped tool is built before it is charged (`admit`), its
+    slots come back when the work ends rather than when the caller gives up (`hold`), and
+    `functools.wraps` keeps the signature FastMCP builds the argument schema from.
+
+        _admitted = admission_gate(lambda: _admission, lambda name: _admission.acquire(name))
+
+    Args:
+        gate: Returns the server's `Admission`.
+        charge: Takes a slot (or several) for the named tool, or raises the server's refusal.
+    """
+
+    def decorate(work: Callable[_P, Awaitable[_T]]) -> Callable[_P, Coroutine[Any, Any, _T]]:
+        name = getattr(work, "__name__", "tool")
+
+        @functools.wraps(work)
+        async def _guarded(*args: _P.args, **kwargs: _P.kwargs) -> _T:
+            return await gate().admit(work(*args, **kwargs), lambda: charge(name))
+
+        setattr(_guarded, ADMISSION_MARKER, True)
+        return _guarded
+
+    return decorate

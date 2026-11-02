@@ -9,17 +9,15 @@ the caller's stored row is the cache. Work is CPU-bound, so every tool offloads 
 from __future__ import annotations
 
 import asyncio
-import functools
-from collections.abc import Awaitable, Callable, Coroutine, Sequence
-from typing import Any, ParamSpec, TypeVar
+from collections.abc import Sequence
+from typing import ParamSpec, TypeVar
 
 from mcp.server.fastmcp import FastMCP
-from mcp_server_kit.limits import env_bound
+from mcp_server_kit.limits import admission_gate, env_bound
 from pydantic import BaseModel, Field
 
 from chemclaw_mcp_rxnlabel.engine import mapping, naming, roles, species, version
 from chemclaw_mcp_rxnlabel.engine.admission import (
-    ADMISSION_MARKER,
     DEFAULT_MAX_BATCH,
     DEFAULT_MAX_CONCURRENT_BATCHES,
     Admission,
@@ -58,23 +56,12 @@ def _batch_slots() -> int:
     return mapping.inference_threads()
 
 
-def _admitted(work: Callable[_P, Awaitable[_T]]) -> Callable[_P, Coroutine[Any, Any, _T]]:
-    """Bound how much CPU is labelling at once, refusing promptly when the pod is full.
-
-    Stamped with `ADMISSION_MARKER` so `tests/test_admission.py` checks the gated set against the
-    served surface. `asyncio.shield` releases the slot when the work finishes, not when the caller
-    stops waiting, since cancellation does not stop the worker thread. `functools.wraps` is
-    required: FastMCP builds the argument schema from the wrapped signature.
-    """
-
-    @functools.wraps(work)
-    async def _guarded(*args: _P.args, **kwargs: _P.kwargs) -> _T:
-        return await _admission.admit(
-            work(*args, **kwargs), lambda: _admission.acquire(work.__name__, _batch_slots())
-        )
-
-    setattr(_guarded, ADMISSION_MARKER, True)
-    return _guarded
+# The admission decorators: `mcp_server_kit.limits.admission_gate` builds the work before it
+# charges, holds the slots until the worker finishes and stamps `ADMISSION_MARKER`. The gate and
+# the charge are looked up at call time, so a test that swaps `_admission` is the gate used.
+_admitted = admission_gate(
+    lambda: _admission, lambda name: _admission.acquire(name, _batch_slots())
+)
 
 
 class SpeciesRepresentation(BaseModel):
