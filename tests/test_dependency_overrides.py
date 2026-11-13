@@ -55,3 +55,4 @@ def test_the_ocsr_image_does_not_let_pip_resolve_the_override() -> None:
     """The lock is the resolution: pip would refuse decimer's cap against the locked TensorFlow."""
     containerfile = (ROOT / "servers" / "ocsr" / "Containerfile").read_text(encoding="utf-8")
     assert "--no-deps --require-hashes -r /build/requirements.txt" in containerfile
+    assert "--no-index --no-deps /wheels/*.whl" in containerfile
