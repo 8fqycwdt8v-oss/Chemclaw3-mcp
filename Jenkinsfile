@@ -105,7 +105,7 @@ pipeline {
     stage('Gate') {
       when { expression { params.RUN_GATE } }
       steps {
-        sh 'uv sync --frozen'
+        sh 'uv sync --locked'
         // **The deploy checks render the fleet chart, so the gate needs `helm`** (and `kubeconform`
         // for `chart-validate`, which `make check` runs). An agent without them did not fail: the
         // rendered-chart tests skipped and the stage was green. So the pinned, checksummed binaries
