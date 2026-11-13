@@ -19,6 +19,7 @@ from ...preprocessing import canonical_smiles
 from ...schemas import ForwardPrediction
 from .. import mark_unavailable, register_forward
 from ..base import BaseForwardPredictor
+from ..onmt_inference import load_engine, translate
 
 logger = logging.getLogger(__name__)
 
@@ -79,43 +80,13 @@ class MolecularTransformerForward(BaseForwardPredictor):
                 "See the server README for where this checkpoint comes from."
             )
 
-        # OpenNMT-py translation pipeline
-        from onmt.translate.translator import build_translator
-        from onmt.utils.parse import ArgumentParser
-
-        parser = ArgumentParser()
-        from onmt.opts import translate_opts
-
-        translate_opts(parser)
-        opt = parser.parse_args(
-            [
-                "-model",
-                self._model_path,
-                "-src",
-                "/dev/stdin",
-                "-output",
-                "/dev/null",
-                "-batch_size",
-                "1",
-                "-replace_unk",
-                "-max_length",
-                "256",
-                "-gpu",
-                "0" if settings.resolve_device().startswith("cuda") else "-1",
-            ]
+        self._translator = load_engine(
+            self._model_path, gpu="0" if settings.resolve_device().startswith("cuda") else "-1"
         )
-        ArgumentParser.validate_translate_opts(opt)
-        self._translator = build_translator(opt, report_score=False)
 
     def predict_sync(self, reactants: str, top_k: int) -> list[ForwardPrediction]:
         tokenized = _tokenize_smiles(reactants)
-        scores_lists, predictions_lists = self._translator.translate(
-            src=[tokenized.encode("utf-8")],
-            batch_size=1,
-            n_best=top_k,
-        )
-        scores = scores_lists[0]
-        predictions = predictions_lists[0]
+        scores, predictions = translate(self._translator, tokenized, top_k)
 
         preds: list[ForwardPrediction] = []
         for i, (raw, log_score) in enumerate(zip(predictions, scores, strict=False)):

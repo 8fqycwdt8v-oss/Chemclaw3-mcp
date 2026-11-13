@@ -115,9 +115,9 @@ Build, deploy, wiring and the fleet-wide variables are in
 ## The predictors, and which ones this image carries
 
 The shipped image installs **`reaction_t5_v2`** and **`rxn_insight`** — upstream's Phase A, and the
-only pair that co-installs. `molecular_transformer` and `reagents_mt` pin legacy PyTorch through
-OpenNMT-py and cannot share an environment with `reaction_t5`; the rest need checkpoints that a
-person has to fetch. Their adapters ship anyway: each registers only if its import succeeds, so an
+only pair the image needs. `molecular_transformer` and `reagents_mt` run OpenNMT-py 3 on the same torch
+(`docs/decisions/D-2026-11-13-opennmt-py-3-runs-on-the-locked-torch.md`); they and the rest need
+checkpoints that a person has to fetch. Their adapters ship anyway: each registers only if its import succeeds, so an
 uninstalled predictor is a row in `list_available_models` with a reason rather than an absence.
 
 Where a checkpoint comes from, for whoever builds an image with one — these live here rather than in
