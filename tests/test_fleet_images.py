@@ -602,7 +602,7 @@ def test_every_image_builds_its_workspace_wheels_under_the_locked_backend(server
         )
         if instruction.startswith("RUN ") and "uv export --frozen --package" in instruction
     )
-    workspace = _wheel_pass(block, "--no-deps")
+    workspace = _wheel_pass(block, "./packages/mcp_server_kit")
 
     assert "--only-group build" in block, (
         f"{server.name}/Containerfile never exports the `build` group, so the backend its "
