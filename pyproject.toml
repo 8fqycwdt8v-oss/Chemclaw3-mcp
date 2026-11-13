@@ -84,11 +84,13 @@ dev = [
 ]
 
 [tool.uv]
-# decimer 2.8.1 (the newest) declares `tensorflow<=2.20.0`, and tensorflow 2.21.0 declares `h5py<3.15` (which would lower
-# the locked 3.16.0). Both caps are overridden for `servers/ocsr`'s model extra:
-# a package cap here is the author's, not a measured break. Kept only while `servers/ocsr/tests/test_decimer_model.py`
-# and `scripts/evaluate.py` pass on TensorFlow 2.21 (measurement in `docs/decisions/`).
-override-dependencies = ["tensorflow>=2.21,<2.22", "h5py>=3.11"]
+# Caps of a dependency that this workspace overrides, each argued in
+# `docs/decisions/D-2026-11-13-a-library-s-version-cap-is-overridden-only-on-a-passing-measurement.md`:
+# - tensorflow, h5py: decimer 2.8.1 declares `tensorflow<=2.20.0`, and tensorflow 2.21.0 declares `h5py<3.15`
+#   (which would lower the locked 3.16.0). For `servers/ocsr`'s model extra.
+# - torch: OpenNMT-py 3.5.1 declares `torch<2.3,>=2.1`; the workspace locks torch 2.14. For
+#   `servers/rxnpredict`'s `molecular_transformer` / `reagents_mt` extras.
+override-dependencies = ["tensorflow>=2.21,<2.22", "h5py>=3.11", "torch>=2.1"]
 
 [tool.uv.workspace]
 members = ["packages/*", "servers/*"]

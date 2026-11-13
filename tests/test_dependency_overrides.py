@@ -1,7 +1,8 @@
 """An `override-dependencies` entry outranks a library's own declared cap, so it must be argued.
 
 The override makes the resolver ignore what a dependency says about another package. That is a
-claim of ours ("these work together"), and a claim needs a record and a measurement (see `RECORD`).
+claim of ours ("these work together"), and a claim needs a record and a measurement (the
+`D-2026-11-13-*` records).
 These checks are offline: whether the cap is still needed is a question for the library's release.
 """
 
@@ -12,12 +13,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RECORD = (
-    ROOT
-    / "docs"
-    / "decisions"
-    / ("D-2026-11-13-a-library-s-version-cap-is-overridden-only-on-a-passing-measurement.md")
-)
+RECORDS = sorted((ROOT / "docs" / "decisions").glob("D-2026-11-13-*.md"))
 
 
 def _overrides() -> list[str]:
@@ -41,9 +37,9 @@ def _locked() -> dict[str, set[str]]:
 
 def test_every_override_is_argued_in_a_record() -> None:
     """An override nobody wrote down is a pin nobody can lift."""
-    text = RECORD.read_text(encoding="utf-8").lower()
+    text = "\n".join(path.read_text(encoding="utf-8") for path in RECORDS).lower()
     unargued = [row for row in _overrides() if _name(row) not in text]
-    assert not unargued, f"override-dependencies rows with no argument in {RECORD.name}: {unargued}"
+    assert not unargued, f"override-dependencies rows with no argument in a record: {unargued}"
 
 
 def test_the_lock_holds_what_the_override_allows() -> None:
@@ -51,6 +47,8 @@ def test_the_lock_holds_what_the_override_allows() -> None:
     locked = _locked()
     assert any(v.startswith("2.21.") for v in locked["tensorflow"]), locked["tensorflow"]
     assert any(int(v.split(".")[1]) >= 15 for v in locked["h5py"]), locked["h5py"]
+    assert all(not v.startswith("2.2.") for v in locked["torch"]), locked["torch"]
+    assert any(v.startswith("3.") for v in locked["opennmt-py"]), locked["opennmt-py"]
 
 
 def test_the_ocsr_image_does_not_let_pip_resolve_the_override() -> None:
