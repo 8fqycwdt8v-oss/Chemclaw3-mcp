@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from mcp import ClientSession
@@ -113,8 +114,8 @@ async def _session(base: str) -> AsyncIterator[ClientSession]:
     path.
     """
     async with (
-        httpx.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -129,9 +130,9 @@ async def test_a_real_mcp_session_lists_and_calls_a_tool(running_server: str) ->
         assert "resolve_compound" in names
 
         result = await session.call_tool("resolve_compound", {"name": "2-MeTHF"})
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["result"]["smiles"] == "CC1CCCO1"
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["result"]["smiles"] == "CC1CCCO1"
 
         # The manifest is a claim about this surface; here is where the claim is checked against
         # the server that is actually running.
@@ -142,18 +143,18 @@ async def test_an_unknown_name_comes_back_as_a_result_not_an_error(running_serve
     """A miss is an answer. If it arrived as an error the agent would guess a structure instead."""
     async with _session(running_server) as session:
         result = await session.call_tool("resolve_compound", {"name": "unobtainium"})
-        assert result.isError is False
-        assert result.structuredContent == {"result": None}
+        assert result.is_error is False
+        assert result.structured_content == {"result": None}
 
 
 async def test_an_unknown_name_is_said_in_words_on_the_wire(running_server: str) -> None:
     """An unknown name is said in words on the wire.
 
-    FastMCP writes a `None` return as zero content blocks, so the miss must be a text block.
+    MCPServer writes a `None` return as zero content blocks, so the miss must be a text block.
     """
     async with _session(running_server) as session:
         result = await session.call_tool("resolve_compound", {"name": "aniline"})
-        assert result.isError is False
+        assert result.is_error is False
         text = "".join(getattr(block, "text", "") for block in result.content)
         assert text.strip(), "an unrecognised name came back with no text at all"
         said = json.loads(text)
@@ -169,12 +170,12 @@ async def test_the_declared_output_schema_is_unchanged(running_server: str) -> N
     async with _session(running_server) as session:
         listed = await session.list_tools()
         (tool,) = [tool for tool in listed.tools if tool.name == "resolve_compound"]
-        assert tool.outputSchema is not None
-        assert tool.outputSchema["required"] == ["result"]
-        branches = tool.outputSchema["properties"]["result"]["anyOf"]
+        assert tool.output_schema is not None
+        assert tool.output_schema["required"] == ["result"]
+        branches = tool.output_schema["properties"]["result"]["anyOf"]
         assert {"type": "null"} in branches
         assert len(branches) == 2
-        assert set(tool.outputSchema["$defs"]) == {"ResolvedCompound"}
+        assert set(tool.output_schema["$defs"]) == {"ResolvedCompound"}
 
 
 async def test_a_charge_table_survives_the_wire(running_server: str) -> None:
@@ -191,9 +192,9 @@ async def test_a_charge_table_survives_the_wire(running_server: str) -> None:
                 "volumes": [10.0],
             },
         )
-        assert result.isError is False
-        assert result.structuredContent is not None
-        rows = result.structuredContent["rows"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        rows = result.structured_content["rows"]
         assert [row["role"] for row in rows] == ["basis", "reagent", "solvent"]
         assert rows[2]["volume_ml"] == 1000.0
 
@@ -205,5 +206,5 @@ async def test_a_bad_argument_reaches_the_agent_as_a_usable_message(running_serv
     """
     async with _session(running_server) as session:
         result = await session.call_tool("render_structure", {"smiles": "CCO junk"})
-        assert result.isError is True
+        assert result.is_error is True
         assert "invalid SMILES" in str(result.content)

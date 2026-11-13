@@ -51,7 +51,7 @@ class ResolvedCompound(BaseModel):
 class UnrecognisedCompound(BaseModel):
     """What a miss says on the wire: that it is one, what was searched, and what would resolve.
 
-    It exists because the miss used to be `None`, and FastMCP writes `None` as *no content at all*:
+    It exists because the miss used to be `None`, and the SDK writes `None` as *no content at all*:
     the agent received an empty string (audited as `ok`, result `""`) for "aniline", and had to
     infer from silence that the tool had not recognised the name. Silence reads as a broken tool
     as easily as a miss. This says it in words, and says what to pass instead.

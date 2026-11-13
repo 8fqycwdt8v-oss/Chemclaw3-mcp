@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, Field
 
 from chemclaw_mcp_unitops.engine import (
@@ -28,7 +28,7 @@ from chemclaw_mcp_unitops.engine import (
     mixing,
 )
 
-server = FastMCP("unitops")
+server = MCPServer("unitops")
 
 
 class VesselDuty(BaseModel):

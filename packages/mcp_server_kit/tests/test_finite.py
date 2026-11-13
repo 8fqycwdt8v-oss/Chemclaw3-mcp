@@ -14,11 +14,18 @@ from typing import Any
 
 import httpx
 import pytest
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp_server_kit.app import connector_app
 from mcp_server_kit.finite import NON_FINITE_REFUSAL, first_non_finite
 from pydantic import BaseModel, ValidationError
+
+
+async def _direct(server: MCPServer, name: str, arguments: dict[str, Any], **kwargs: Any) -> Any:
+    """The tool manager's `call_tool` with a bare context, as the wrappers see a direct call."""
+    return await server._tool_manager.call_tool(
+        name, arguments, Context(mcp_server=server), **kwargs
+    )
 
 
 class Point(BaseModel):
@@ -28,9 +35,9 @@ class Point(BaseModel):
     value: float
 
 
-def _probe_server() -> FastMCP:
+def _probe_server() -> MCPServer:
     """One tool with a bare float, one with a nested model, one with a list of floats."""
-    server = FastMCP("finite-probe")
+    server = MCPServer("finite-probe")
 
     @server.tool()
     def scale(x: float) -> float:
@@ -71,7 +78,7 @@ def _probe_server() -> FastMCP:
 
 
 @pytest.fixture(scope="module")
-def probe() -> FastMCP:
+def probe() -> MCPServer:
     """The probe capability, wrapped by the real `connector_app` so the refusal is installed."""
     server = _probe_server()
     connector_app(server, name="finite-probe")
@@ -95,41 +102,38 @@ def _refusal(exc: pytest.ExceptionInfo[ToolError]) -> str:
 
 
 @pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf, "nan", "Infinity", "1e400"])
-async def test_a_non_finite_float_argument_is_refused_by_name(probe: FastMCP, bad: object) -> None:
+async def test_a_non_finite_float_argument_is_refused_by_name(
+    probe: MCPServer, bad: object
+) -> None:
     """Each spelling pydantic would otherwise coerce into a non-finite float, refused naming `x`.
 
     The strings are the half a bare float check would miss: pydantic's lax mode reads `"nan"` and
     `"Infinity"` as floats, and `"1e400"` overflows to `inf` without complaint.
     """
     with pytest.raises(ToolError) as refused:
-        await probe._tool_manager.call_tool("scale", {"x": bad})
+        await _direct(probe, "scale", {"x": bad})
     assert f"x {NON_FINITE_REFUSAL}" in _refusal(refused)
 
 
-async def test_a_nested_model_s_float_is_refused_with_its_path(probe: FastMCP) -> None:
+async def test_a_nested_model_s_float_is_refused_with_its_path(probe: MCPServer) -> None:
     """`allow_inf_nan=False` on the argument model would not reach this: `Point` has its own."""
     with pytest.raises(ToolError) as refused:
-        await probe._tool_manager.call_tool(
-            "label_point", {"point": {"label": "a", "value": math.inf}}
-        )
+        await _direct(probe, "label_point", {"point": {"label": "a", "value": math.inf}})
     assert f"point.value {NON_FINITE_REFUSAL}" in _refusal(refused)
 
 
-async def test_a_float_inside_a_list_is_refused_with_its_index(probe: FastMCP) -> None:
+async def test_a_float_inside_a_list_is_refused_with_its_index(probe: MCPServer) -> None:
     """The refusal names the element, so a caller with a long list can find it."""
     with pytest.raises(ToolError) as refused:
-        await probe._tool_manager.call_tool("total", {"values": [1.0, 2.0, math.nan]})
+        await _direct(probe, "total", {"values": [1.0, 2.0, math.nan]})
     assert f"values[2] {NON_FINITE_REFUSAL}" in _refusal(refused)
 
 
-async def test_a_finite_call_is_untouched(probe: FastMCP) -> None:
+async def test_a_finite_call_is_untouched(probe: MCPServer) -> None:
     """The replacement argument model must serve exactly what the original served."""
-    assert await probe._tool_manager.call_tool("scale", {"x": 1.5}) == 3.0
-    assert await probe._tool_manager.call_tool("total", {"values": [1.0, 2.0]}) == 3.0
-    assert (
-        await probe._tool_manager.call_tool("label_point", {"point": {"label": "a", "value": 1.0}})
-        == "a=1.0"
-    )
+    assert await _direct(probe, "scale", {"x": 1.5}) == 3.0
+    assert await _direct(probe, "total", {"values": [1.0, 2.0]}) == 3.0
+    assert await _direct(probe, "label_point", {"point": {"label": "a", "value": 1.0}}) == "a=1.0"
 
 
 @pytest.mark.parametrize(
@@ -137,7 +141,7 @@ async def test_a_finite_call_is_untouched(probe: FastMCP) -> None:
     [("amplify", "answer.value"), ("series", "answer['values'][1]"), ("amplify_async", "answer")],
 )
 async def test_a_non_finite_answer_is_refused_by_path(
-    probe: FastMCP, tool: str, where: str
+    probe: MCPServer, tool: str, where: str
 ) -> None:
     """A NaN or infinity a tool computes is a caller-safe refusal naming where it sits.
 
@@ -145,17 +149,17 @@ async def test_a_non_finite_answer_is_refused_by_path(
     be encoded. Refused before serialisation, the caller reads one answer on every channel.
     """
     with pytest.raises(ToolError) as refused:
-        await probe._tool_manager.call_tool(tool, {"x": 10.0}, convert_result=True)
+        await _direct(probe, tool, {"x": 10.0}, convert_result=True)
     assert isinstance(refused.value.__cause__, ValueError)
     assert f"{tool} computed {where}, which {NON_FINITE_REFUSAL}" in str(refused.value)
 
 
-async def test_a_finite_answer_is_untouched(probe: FastMCP) -> None:
+async def test_a_finite_answer_is_untouched(probe: MCPServer) -> None:
     """The answer wrapper returns exactly what the tool returned when every float is finite."""
-    assert await probe._tool_manager.call_tool("amplify", {"x": 1e-308}) == Point(
+    assert await _direct(probe, "amplify", {"x": 1e-308}) == Point(
         label="amplified", value=1e-308 * 1e308
     )
-    assert await probe._tool_manager.call_tool("amplify_async", {"x": 1e-308}) == 1e-308 * 1e308
+    assert await _direct(probe, "amplify_async", {"x": 1e-308}) == 1e-308 * 1e308
 
 
 def test_the_advertised_schema_does_not_move() -> None:

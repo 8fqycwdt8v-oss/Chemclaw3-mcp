@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 from typing import Annotated, ParamSpec, TypeVar
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit.limits import admission_gate, env_bound
 from pydantic import BaseModel, Field
 
@@ -24,7 +24,7 @@ from chemclaw_mcp_kinetics.engine.admission import (
     Admission,
 )
 
-server = FastMCP("kinetics")
+server = MCPServer("kinetics")
 
 # The pod's ceiling on concurrent integrations, built at import; a test that needs a different
 # ceiling replaces this attribute. `env_bound` so a value below one fails naming the variable.
@@ -622,8 +622,8 @@ async def semibatch_accumulation_profile(
             this pod is already running its ceiling of integrations — that last one is transient,
             and the identical call may be retried.
     """
-    # Off the event loop: FastMCP 1.x calls a synchronous tool on the loop itself, and the worst
-    # legal integration is seconds of CPU — every other call and `/healthz` would wait behind it.
+    # Off the event loop: an async tool body runs on it, and the worst legal integration is seconds
+    # of CPU — every other call and `/healthz` would wait behind it.
     profile = await asyncio.to_thread(
         reactors.semibatch_accumulation,
         rate_constant=rate_constant,

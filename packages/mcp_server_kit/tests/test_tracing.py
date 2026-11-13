@@ -16,13 +16,15 @@ import threading
 import time
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit.app import connector_app
 from mcp_server_kit.metrics import UNKNOWN_TOOL
 from mcp_server_kit.tracing import TRACING_ENABLED_ENV
@@ -50,15 +52,24 @@ SECOND_TRACEPARENT = f"00-{SECOND_TRACE_ID}-{SECOND_PARENT_SPAN_ID}-01"
 EXPORTER = InMemorySpanExporter()
 
 
+def _server_spans() -> tuple[Any, ...]:
+    """The finished spans the server under test made, not the in-process client's own.
+
+    mcp 2's client instruments itself under the same global provider (`MCP send ...`); the server's
+    spans are this kit's `mcp.tool/...`, and the SDK's server-side spans are removed.
+    """
+    return tuple(span for span in EXPORTER.get_finished_spans() if not span.name.startswith("MCP "))
+
+
 # The two strings the leak measurement looks for, written out so a reader can see exactly what must
 # not reach a collector: a credential the *log* path redacts correctly, and a caller's own argument.
 SECRET = "hunter2"
 CALLER_ARGUMENT = "CCO-secret-molecule"
 
 
-def _probe_server() -> FastMCP:
+def _probe_server() -> MCPServer:
     """Three tools: one that answers, and the two failures whose span records differ."""
-    server = FastMCP("tracing-probe")
+    server = MCPServer("tracing-probe")
 
     @server.tool()
     def echo(text: str) -> str:
@@ -144,7 +155,7 @@ def running_server() -> Iterator[str]:
 @asynccontextmanager
 async def _session(
     base: str, *, traceparent: str | None
-) -> AsyncIterator[tuple[ClientSession, httpx.AsyncClient]]:
+) -> AsyncIterator[tuple[ClientSession, httpx2.AsyncClient]]:
     """An initialised MCP session carrying the bearer token, and optionally a caller's trace.
 
     The transport's client is yielded too, so a test can change its fixed headers between calls to
@@ -154,8 +165,8 @@ async def _session(
     if traceparent is not None:
         headers["traceparent"] = traceparent
     async with (
-        httpx.AsyncClient(headers=headers) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient(headers=headers) as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -177,7 +188,7 @@ async def test_a_tool_call_becomes_a_span_under_the_caller_s_trace(
     monkeypatch.setenv(TRACING_ENABLED_ENV, "1")
     async with _session(running_server, traceparent=TRACEPARENT) as (session, _client):
         result = await session.call_tool("echo", {"text": "hello"})
-    assert not result.isError
+    assert not result.is_error
 
     spans = [span for span in EXPORTER.get_finished_spans() if span.name == "mcp.tool/echo"]
     assert spans, (
@@ -265,8 +276,8 @@ async def test_tracing_is_off_unless_a_deployment_turns_it_on(
     async with _session(running_server, traceparent=TRACEPARENT) as (session, _client):
         result = await session.call_tool("echo", {"text": "hello"})
 
-    assert not result.isError
-    assert EXPORTER.get_finished_spans() == ()
+    assert not result.is_error
+    assert _server_spans() == ()
 
 
 async def test_an_unknown_tool_name_cannot_mint_a_span_name(
@@ -281,9 +292,9 @@ async def test_an_unknown_tool_name_cannot_mint_a_span_name(
     hostile = "definitely_not_a_tool_here"
     async with _session(running_server, traceparent=TRACEPARENT) as (session, _client):
         result = await session.call_tool(hostile, {})
-    assert result.isError is True
+    assert result.is_error is True
 
-    spans = EXPORTER.get_finished_spans()
+    spans = _server_spans()
     assert spans, "an unserved tool name must still produce a span; the call happened"
     assert not any(hostile in span.name for span in spans), (
         "a caller-supplied tool name reached a span name: operation cardinality in the collector "
@@ -309,7 +320,7 @@ async def test_a_fault_puts_neither_its_text_nor_its_stack_on_the_span(
     monkeypatch.setenv(TRACING_ENABLED_ENV, "1")
     async with _session(running_server, traceparent=TRACEPARENT) as (session, _client):
         result = await session.call_tool("boom_internal", {})
-    assert result.isError is True
+    assert result.is_error is True
 
     span = next(s for s in EXPORTER.get_finished_spans() if s.name == "mcp.tool/boom_internal")
     blob = _span_text(span)
@@ -332,7 +343,7 @@ async def test_a_refusal_is_not_an_error_span_and_never_quotes_the_caller(
     monkeypatch.setenv(TRACING_ENABLED_ENV, "1")
     async with _session(running_server, traceparent=TRACEPARENT) as (session, _client):
         result = await session.call_tool("boom_domain", {})
-    assert result.isError is True
+    assert result.is_error is True
     assert CALLER_ARGUMENT in str(result.content), "the refusal must still reach the model in full"
 
     span = next(s for s in EXPORTER.get_finished_spans() if s.name == "mcp.tool/boom_domain")
@@ -353,6 +364,6 @@ async def test_a_hostile_tool_name_cannot_become_a_span_name(
         await session.call_tool(hostile, {})
         await session.call_tool("N" * 309, {})
 
-    names = [span.name for span in EXPORTER.get_finished_spans()]
+    names = [span.name for span in _server_spans()]
     assert names == ["mcp.tool/<unknown>", "mcp.tool/<unknown>"], names
     assert not any(hostile in name for name in names)

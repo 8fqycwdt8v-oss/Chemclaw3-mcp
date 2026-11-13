@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from chemclaw_mcp_suitability.engine import selftest
@@ -156,8 +157,8 @@ async def test_the_bearer_credential_is_enforced_on_the_mounted_mcp_surface(
 async def _session(base: str) -> AsyncIterator[ClientSession]:
     """An initialised MCP session against the running server, carrying the bearer token."""
     async with (
-        httpx.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -181,13 +182,13 @@ async def test_a_real_mcp_session_lists_and_calls_a_tool(running_server: str) ->
                 "limit_percent": 2.0,
             },
         )
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["relative_standard_deviation_percent"] == pytest.approx(
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["relative_standard_deviation_percent"] == pytest.approx(
             2.476, abs=0.001
         )
-        assert result.structuredContent["meets_limit"] is False
-        assert result.structuredContent["basis"]
+        assert result.structured_content["meets_limit"] is False
+        assert result.structured_content["basis"]
 
         # The manifest is a claim about this surface; here is where it is checked against the
         # server actually running — including that all seven are classified exactly once.
@@ -205,10 +206,10 @@ async def test_the_convention_reaches_the_answer_over_the_wire(running_server: s
             "plate_count",
             {"retention_time_min": 6.0, "width_min": 0.2, "convention": "half_height"},
         )
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["convention"] == "half_height"
-        assert "5.54" in result.structuredContent["basis"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["convention"] == "half_height"
+        assert "5.54" in result.structured_content["basis"]
 
 
 async def test_the_gaussian_assumption_is_flagged_in_the_serialised_resolution(
@@ -226,10 +227,10 @@ async def test_the_gaussian_assumption_is_flagged_in_the_serialised_resolution(
                 "convention": "half_height",
             },
         )
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["assumes_gaussian"] is True
-        assert "approximates on a tailing peak" in result.structuredContent["basis"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["assumes_gaussian"] is True
+        assert "approximates on a tailing peak" in result.structured_content["basis"]
 
 
 async def test_a_bad_input_reaches_the_agent_as_a_usable_message(running_server: str) -> None:
@@ -250,18 +251,18 @@ async def test_a_bad_input_reaches_the_agent_as_a_usable_message(running_server:
                 "convention": "tangent",
             },
         )
-        assert reversed_peaks.isError is True
+        assert reversed_peaks.is_error is True
         assert "not after" in str(reversed_peaks.content)
 
         gradient = await session.call_tool(
             "permitted_method_adjustment",
             {"parameter": "flow_rate", "original": 1.0, "proposed": 1.2, "is_gradient": True},
         )
-        assert gradient.isError is True
+        assert gradient.is_error is True
         assert "isocratic" in str(gradient.content)
 
         flat = await session.call_tool("replicate_precision", {"values": [-1.0, 1.0]})
-        assert flat.isError is True
+        assert flat.is_error is True
         assert "undefined" in str(flat.content)
 
 
@@ -275,7 +276,7 @@ async def test_an_oversized_injection_series_is_refused_at_the_transport(
     """
     async with _session(running_server) as session:
         result = await session.call_tool("replicate_precision", {"values": [100.0] * 1500})
-        assert result.isError is True
+        assert result.is_error is True
         assert "more than this tool will take" in str(result.content)
 
 
@@ -322,8 +323,8 @@ async def test_the_report_composes_the_primitives_and_lists_only_declared_failur
                 # `minimum_resolution` and `minimum_plates` are deliberately not declared.
             },
         )
-        assert result.isError is False
-        body = result.structuredContent
+        assert result.is_error is False
+        body = result.structured_content
         assert body is not None
 
         # Both declared criteria fail: the area RSD is 2.476% against 2.0, and the main peak's
@@ -347,7 +348,7 @@ async def test_the_report_composes_the_primitives_and_lists_only_declared_failur
                 "convention": "tangent",
             },
         )
-        assert standalone.structuredContent is not None
+        assert standalone.structured_content is not None
         assert body["peaks"][1]["resolution_from_previous"] == pytest.approx(
-            standalone.structuredContent["resolution"]
+            standalone.structured_content["resolution"]
         )

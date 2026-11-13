@@ -1,6 +1,6 @@
 """The DNS-rebinding guard on `/mcp`: kept on, and told which names this pod is addressed by.
 
-Upstream's `FastMCP("x")` enables the guard admitting only loopback `Host` headers, so a caller
+Upstream's `MCPServer("x")` enables the guard admitting only loopback `Host` headers, so a caller
 dialling a Service name gets `421`. This keeps the guard on with the loopback defaults and adds
 `MCP_ALLOWED_HOSTS` — comma-separated `host:port` or `host:*` entries; every shipped Deployment
 sets its own Service's `name:port`. Unset means exactly upstream's loopback-only behaviour.
@@ -15,13 +15,12 @@ import ipaddress
 import os
 import re
 
-from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
 ALLOWED_HOSTS_ENV = "MCP_ALLOWED_HOSTS"
 
 #: Upstream's loopback defaults, transcribed so "unset" means exactly that;
-#: `tests/test_rebinding.py` holds them against a fresh `FastMCP`.
+#: `tests/test_rebinding.py` holds them against a fresh `MCPServer`.
 LOOPBACK_HOSTS: tuple[str, ...] = ("127.0.0.1:*", "localhost:*", "[::1]:*")
 LOOPBACK_ORIGINS: tuple[str, ...] = (
     "http://127.0.0.1:*",
@@ -120,10 +119,10 @@ def transport_security(raw: str | None) -> TransportSecuritySettings:
     )
 
 
-def apply_allowed_hosts(server: FastMCP) -> None:
-    """Install the guard's settings on `server`, from `MCP_ALLOWED_HOSTS`, before its app is built.
+def allowed_host_settings() -> TransportSecuritySettings:
+    """The guard's settings, from `MCP_ALLOWED_HOSTS`: always on, loopback plus what it adds.
 
-    Must run before `server.streamable_http_app()`, which reads them. Replaces, not merges, so a
-    `FastMCP(host="0.0.0.0")` cannot arrive with the guard off.
+    Passed to `streamable_http_app(transport_security=...)` and to `/rpc`'s guard, so `/mcp` and
+    `/rpc` admit the same `Host` and `Origin` headers. Raises on an unusable entry, naming it.
     """
-    server.settings.transport_security = transport_security(os.environ.get(ALLOWED_HOSTS_ENV))
+    return transport_security(os.environ.get(ALLOWED_HOSTS_ENV))

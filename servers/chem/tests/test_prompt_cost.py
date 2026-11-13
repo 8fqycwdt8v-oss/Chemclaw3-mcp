@@ -23,7 +23,8 @@ def _published_chars() -> int:
     """Characters of every tool as `tools/list` publishes it."""
     listed = asyncio.run(tools.server.list_tools())
     entries = [
-        {"name": t.name, "description": t.description, "inputSchema": t.inputSchema} for t in listed
+        {"name": t.name, "description": t.description, "inputSchema": t.input_schema}
+        for t in listed
     ]
     return sum(len(json.dumps(entry)) for entry in entries)
 

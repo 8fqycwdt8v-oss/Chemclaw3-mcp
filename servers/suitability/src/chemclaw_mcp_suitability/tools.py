@@ -16,12 +16,12 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, Field
 
 from chemclaw_mcp_suitability.engine import adjustments, peaks, precision
 
-server = FastMCP("suitability")
+server = MCPServer("suitability")
 
 #: The most replicate injections `replicate_precision` takes in one call; bounds the input while
 #: refusing no real run.

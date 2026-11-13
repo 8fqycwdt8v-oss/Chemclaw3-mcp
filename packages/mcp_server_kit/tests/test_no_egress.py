@@ -7,7 +7,7 @@ Three file-level exemptions, each with the test it owes:
 - `no_egress.py` names every forbidden module as data.
 - `testing.py` imports `httpx` to drive a server in tests; declared under the `testing` extra.
 
-The scan is about what we write: `import mcp_server_kit` pulls in `httpx` through the MCP SDK, so
+The scan is about what we write: `import mcp_server_kit` pulls in `httpx2` through the MCP SDK, so
 the runtime guard and the NetworkPolicy are what make an outbound call impossible.
 """
 
@@ -64,26 +64,26 @@ def test_the_private_c_socket_type_is_flagged(tmp_path: Path) -> None:
     assert network_imports(also) == ["_socket"]
 
 
-def test_the_helper_s_only_network_import_is_httpx() -> None:
+def test_the_helper_s_only_network_imports_are_the_two_http_clients() -> None:
     """`testing.py` earns its exemption by driving a running server, and by nothing else."""
-    assert network_imports(TESTING) == ["httpx"]
+    assert network_imports(TESTING) == ["httpx", "httpx2"]
 
 
 def test_an_http_client_is_importable_in_every_server_and_that_is_not_the_control() -> None:
-    """`import mcp_server_kit` reaches `httpx` through `mcp.shared.session`.
+    """`import mcp_server_kit` reaches `httpx2` (the SDK's own client since mcp 2).
 
     An assertion so the scan is not mistaken for keeping an HTTP client out of the image; the
     runtime guard and NetworkPolicy are the control. A subprocess, because this process already
     imported `httpx` through pytest plugins.
     """
     probe = subprocess.run(
-        [sys.executable, "-c", "import sys, mcp_server_kit; print('httpx' in sys.modules)"],
+        [sys.executable, "-c", "import sys, mcp_server_kit; print('httpx2' in sys.modules)"],
         capture_output=True,
         text=True,
         check=True,
     )
     assert probe.stdout.strip() == "True", (
-        "the MCP SDK no longer imports httpx at module scope; the reasoning in this module's "
+        "the MCP SDK no longer imports httpx2 at module scope; the reasoning in this module's "
         "docstring about what the static scan can and cannot buy needs re-deriving"
     )
 

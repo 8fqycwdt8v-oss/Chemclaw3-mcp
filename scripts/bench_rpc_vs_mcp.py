@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import httpx2
 from chemclaw_contracts.calc import CalculationKeyRequest
 from chemclaw_contracts.rpc import rpc_path
 from mcp import ClientSession
@@ -127,7 +128,7 @@ async def _timed(call: Callable[[], Awaitable[None]], calls: int) -> list[float]
 async def _mcp_call(session: ClientSession) -> None:
     """One `calculation_key` over an open MCP session."""
     result = await session.call_tool(REQUEST.tool_name, REQUEST.wire())
-    if result.isError:
+    if result.is_error:
         raise RuntimeError(f"calculation_key over MCP failed: {result.content}")
 
 
@@ -145,8 +146,8 @@ async def measure(base: str, calls: int, session_calls: int) -> dict[str, dict[s
 
     async def per_call_session() -> None:
         async with (
-            httpx.AsyncClient(headers=headers, timeout=30.0) as http,
-            streamable_http_client(f"{base}/mcp", http_client=http) as (read, write, _),
+            httpx2.AsyncClient(headers=headers, timeout=30.0) as http,
+            streamable_http_client(f"{base}/mcp", http_client=http) as (read, write),
             ClientSession(read, write) as session,
         ):
             await session.initialize()
@@ -155,8 +156,8 @@ async def measure(base: str, calls: int, session_calls: int) -> dict[str, dict[s
     out["mcp_session_per_call"] = _summary(await _timed(per_call_session, session_calls))
 
     async with (
-        httpx.AsyncClient(headers=headers, timeout=30.0) as http,
-        streamable_http_client(f"{base}/mcp", http_client=http) as (read, write, _),
+        httpx2.AsyncClient(headers=headers, timeout=30.0) as http,
+        streamable_http_client(f"{base}/mcp", http_client=http) as (read, write),
         ClientSession(read, write) as session,
     ):
         await session.initialize()

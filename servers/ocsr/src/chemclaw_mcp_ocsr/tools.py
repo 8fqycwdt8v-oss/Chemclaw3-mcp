@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 from typing import Annotated, ParamSpec, TypeVar
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit.limits import admission_gate, env_bound
 from pydantic import Field
 
@@ -23,7 +23,7 @@ from chemclaw_mcp_ocsr.engine.backend import get_recogniser
 from chemclaw_mcp_ocsr.engine.image import MAX_ENCODED_CHARACTERS, decode_image
 from chemclaw_mcp_ocsr.engine.recognise import Reading, read_structure
 
-server = FastMCP("ocsr")
+server = MCPServer("ocsr")
 
 # The pod's ceiling on concurrent readings, built at import; a test that needs a different ceiling
 # replaces this attribute. `env_bound` so a value below one fails naming the variable.

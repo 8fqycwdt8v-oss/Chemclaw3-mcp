@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit import rebinding
 from mcp_server_kit.app import connector_app
 
@@ -31,8 +31,8 @@ INITIALIZE = {
 }
 
 
-def _probe() -> FastMCP:
-    server = FastMCP("rebinding-probe")
+def _probe() -> MCPServer:
+    server = MCPServer("rebinding-probe")
 
     @server.tool()
     def echo(text: str) -> str:
@@ -166,12 +166,14 @@ def test_an_entry_the_guard_cannot_use_is_refused_at_startup(
 
 @pytest.mark.parametrize("raw", [None, "", "   "])
 def test_unset_is_exactly_upstream_s_loopback_default(raw: str | None) -> None:
-    """Unset, the settings are the ones upstream builds for `FastMCP("x")` — transcribed, and held.
+    """Unset, the settings are the ones upstream builds for a loopback host — transcribed, and held.
 
-    Read off a freshly constructed `FastMCP` rather than restated, so an upstream change to its own
-    defaults is a red test here rather than a silent change to what this fleet admits.
+    Read off an app upstream builds for a loopback host rather than restated, so a change to
+        its own defaults is a red test here rather than a silent change to what this fleet admits.
     """
-    upstream = FastMCP("upstream-default").settings.transport_security
+    unguarded = MCPServer("upstream-default")
+    unguarded.streamable_http_app(host="127.0.0.1")
+    upstream = unguarded.session_manager.security_settings
     assert upstream is not None
     ours = rebinding.transport_security(raw)
     assert ours == upstream
@@ -195,15 +197,17 @@ def test_entries_are_added_after_loopback_in_order_without_duplicates() -> None:
     ]
 
 
-def test_a_server_built_with_the_guard_off_is_guarded_anyway(
+def test_an_app_built_for_a_wide_host_is_guarded_anyway(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """`FastMCP(host="0.0.0.0")` arrives with no guard at all; `connector_app` installs one."""
+    """Upstream builds no guard for `host="0.0.0.0"`; `connector_app` always passes one."""
     monkeypatch.delenv(rebinding.ALLOWED_HOSTS_ENV, raising=False)
-    server = FastMCP("rebinding-wide", host="0.0.0.0")
-    assert server.settings.transport_security is None
+    wide = MCPServer("rebinding-upstream-wide")
+    wide.streamable_http_app(host="0.0.0.0")
+    assert wide.session_manager.security_settings is None
+    server = MCPServer("rebinding-wide")
     connector_app(server, name="rebinding-wide")
-    settings = server.settings.transport_security
+    settings = server.session_manager.security_settings
     assert settings is not None
     assert settings.enable_dns_rebinding_protection is True
     assert settings.allowed_hosts == list(rebinding.LOOPBACK_HOSTS)

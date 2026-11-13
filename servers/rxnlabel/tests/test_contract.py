@@ -30,7 +30,7 @@ def test_a_dropped_answer_field_fails_the_check() -> None:
     drifted = []
     for tool in served:
         if tool.name == "name_reaction":
-            schema = dict(tool.outputSchema or {})
+            schema = dict(tool.output_schema or {})
             schema["properties"] = {k: v for k, v in schema["properties"].items() if k != "version"}
             schema["required"] = [name for name in schema["required"] if name != "version"]
             tool = tool.model_copy(update={"outputSchema": schema})

@@ -18,14 +18,14 @@ from __future__ import annotations
 
 import asyncio
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from chemclaw_mcp_safety.engine import genotox
 from chemclaw_mcp_safety.engine.genotox import AlertResult
 from chemclaw_mcp_safety.engine.ich import ImpurityLimitLookup, impurity_limit
 from chemclaw_mcp_safety.engine.screen import ScreenResult, screen_reaction, screen_structure
 
-server = FastMCP("safety")
+server = MCPServer("safety")
 
 
 @server.tool()
