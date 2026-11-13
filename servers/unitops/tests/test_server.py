@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from chemclaw_mcp_unitops.engine import distillation, mixing, selftest
@@ -154,8 +155,8 @@ async def test_the_bearer_credential_is_enforced_on_the_mounted_mcp_surface(
 async def _session(base: str) -> AsyncIterator[ClientSession]:
     """An initialised MCP session against the running server, carrying the bearer token."""
     async with (
-        httpx.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -181,11 +182,11 @@ async def test_a_real_mcp_session_lists_and_calls_a_tool(running_server: str) ->
                 "light_key_in_bottoms": 0.05,
             },
         )
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["minimum_stages"] == pytest.approx(6.4269, abs=5.0e-5)
-        assert result.structuredContent["minimum_reflux_ratio"] == pytest.approx(1.100, abs=1e-5)
-        assert result.structuredContent["basis"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["minimum_stages"] == pytest.approx(6.4269, abs=5.0e-5)
+        assert result.structured_content["minimum_reflux_ratio"] == pytest.approx(1.100, abs=1e-5)
+        assert result.structured_content["basis"]
 
         assert_manifest_matches(MANIFEST, listed.tools)
 
@@ -210,8 +211,8 @@ async def test_both_scale_up_criteria_reach_the_model_over_the_wire(running_serv
                 "liquid_viscosity_pa_s": 0.0012,
             },
         )
-        assert result.isError is False
-        body = result.structuredContent
+        assert result.is_error is False
+        body = result.structured_content
         assert body is not None
         assert body["matched_power_per_volume"]["power_per_volume_w_per_m3"] == pytest.approx(
             body["small"]["power_per_volume_w_per_m3"], rel=1.0e-9
@@ -243,8 +244,8 @@ async def test_the_optional_inversions_serialise_as_null_when_they_are_not_asked
                 "jacket_temperature_c": -10.0,
             },
         )
-        assert result.isError is False
-        body = result.structuredContent
+        assert result.is_error is False
+        body = result.structured_content
         assert body is not None
         assert body["time_to_target_seconds"] is None
         assert body["temperature_after_c"] is None
@@ -268,7 +269,7 @@ async def test_a_bad_input_reaches_the_agent_as_a_usable_message(running_server:
                 "light_key_in_bottoms": 0.05,
             },
         )
-        assert azeotrope.isError is True
+        assert azeotrope.is_error is True
         # Pydantic's own `gt=1` bound refuses this one before the engine sees it, which is the
         # right place for it — what matters is that the model is told which argument and why.
         assert "relative_volatility" in str(azeotrope.content)
@@ -282,7 +283,7 @@ async def test_a_bad_input_reaches_the_agent_as_a_usable_message(running_server:
                 "solubility_cold_kg_per_kg_solvent": 0.30,
             },
         )
-        assert flat_curve.isError is True
+        assert flat_curve.is_error is True
         assert "anti-solvent" in str(flat_curve.content)
 
 

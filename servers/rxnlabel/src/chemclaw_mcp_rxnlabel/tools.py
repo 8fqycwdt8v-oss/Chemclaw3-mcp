@@ -12,7 +12,7 @@ import asyncio
 from collections.abc import Sequence
 from typing import ParamSpec, TypeVar
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit.limits import admission_gate, env_bound
 from pydantic import BaseModel, Field
 
@@ -23,7 +23,7 @@ from chemclaw_mcp_rxnlabel.engine.admission import (
     Admission,
 )
 
-server = FastMCP("rxnlabel")
+server = MCPServer("rxnlabel")
 
 # Maximum reactions per request; the default is argued in `engine/admission.py`. `env_bound` refuses
 # values below `1` at import, since `0` would refuse every batch on a pod that looks healthy.

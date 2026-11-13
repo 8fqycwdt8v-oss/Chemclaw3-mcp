@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager, contextmanager
 from typing import Any
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from mcp import ClientSession
@@ -84,8 +85,8 @@ def mcp_session() -> Callable[..., Any]:
         if token is not None:
             all_headers["Authorization"] = f"Bearer {token}"
         async with (
-            httpx.AsyncClient(headers=all_headers) as client,
-            streamable_http_client(f"{base}/mcp", http_client=client) as (rx, tx, _),
+            httpx2.AsyncClient(headers=all_headers) as client,
+            streamable_http_client(f"{base}/mcp", http_client=client) as (rx, tx),
             ClientSession(rx, tx) as session,
         ):
             await session.initialize()

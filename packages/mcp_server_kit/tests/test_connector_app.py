@@ -23,7 +23,7 @@ from typing import Any
 
 import httpx
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit import Dataset, limits
 from mcp_server_kit.app import connector_app
 from prometheus_client.parser import text_string_to_metric_families
@@ -47,9 +47,9 @@ CORRELATION = "4bf92f3577b34da6a3ce929d0e0e4736"
 CALLER_ARGUMENT = "CC(=O)Oc1ccccc1C(=O)O"
 
 
-def _probe_server() -> FastMCP:
-    """A FastMCP carrying one healthy tool and two that fail in the two ways that differ."""
-    server = FastMCP("probe")
+def _probe_server() -> MCPServer:
+    """A MCPServer carrying one healthy tool and two that fail in the two ways that differ."""
+    server = MCPServer("probe")
 
     @server.tool()
     def echo(text: str) -> str:
@@ -319,7 +319,7 @@ async def test_an_unknown_tool_name_is_named_back_to_the_caller(
     """
     async with mcp_session(running_server, token=TOKEN) as session:
         result = await session.call_tool("no_such_tool", {})
-        assert result.isError is True
+        assert result.is_error is True
         assert "no_such_tool" in str(result.content)
 
 
@@ -329,7 +329,7 @@ async def test_an_internal_fault_is_still_replaced(
     """The exemption must not widen: a `RuntimeError`'s text still never reaches the model."""
     async with mcp_session(running_server, token=TOKEN) as session:
         result = await session.call_tool("boom_internal", {})
-        assert result.isError is True
+        assert result.is_error is True
         assert "an internal error occurred" in str(result.content)
         assert "PGPASSWORD" not in str(result.content)
 
@@ -340,7 +340,7 @@ async def test_a_domain_refusal_still_passes_through(
     """And a deliberately worded `ValueError` is still the whole content of the answer."""
     async with mcp_session(running_server, token=TOKEN) as session:
         result = await session.call_tool("boom_domain", {})
-        assert result.isError is True
+        assert result.is_error is True
         assert "unobtainium" in str(result.content)
 
 
@@ -356,7 +356,7 @@ async def test_a_caller_safe_message_is_redacted_before_the_model_sees_it(
     """
     async with mcp_session(running_server, token=TOKEN) as session:
         result = await session.call_tool("boom_domain_with_secret", {})
-        assert result.isError is True
+        assert result.is_error is True
         content = str(result.content)
         assert "hunter2" not in content
         assert "PGPASSWORD=***" in content
@@ -365,18 +365,19 @@ async def test_a_caller_safe_message_is_redacted_before_the_model_sees_it(
         assert "could not parse config" in content
 
 
-def test_upstream_still_chains_a_tool_fault_and_still_does_not_chain_unknown_tool() -> None:
+def test_upstream_still_wraps_a_tool_fault_and_still_does_not_chain_unknown_tool() -> None:
     """Pins the upstream property the sanitiser's exemption reads.
 
-    Upstream raises `ToolError(...) from e` for a tool fault and a bare `ToolError` for an unknown
-    name; neither is promised, so a change upstream turns red here instead of leaking fault text.
+    Upstream raises `UnexpectedToolError(...) from exc` for a tool fault (the text withheld) and a
+    bare `ToolError` for an unknown name; neither is promised, so a change upstream turns red here
+    instead of leaking fault text. `test_upstream_surface.py` drives the same two by behaviour.
     """
     import inspect
 
-    from mcp.server.fastmcp.tools import base, tool_manager
+    from mcp.server.mcpserver.tools import base, tool_manager
 
-    assert 'raise ToolError(f"Error executing tool {self.name}: {e}") from e' in inspect.getsource(
-        base.Tool.run
+    assert 'raise UnexpectedToolError(f"Error executing tool {self.name}") from exc' in (
+        inspect.getsource(base.Tool.run)
     )
     source = inspect.getsource(tool_manager.ToolManager.call_tool)
     assert 'raise ToolError(f"Unknown tool: {name}")' in source
@@ -483,7 +484,7 @@ async def test_an_unknown_tool_name_cannot_mint_a_metric_series(
     """
     async with mcp_session(running_server, token=TOKEN) as session:
         result = await session.call_tool("definitely_not_a_tool_here", {})
-        assert result.isError is True
+        assert result.is_error is True
 
     exposition = httpx.get(f"{running_server}/metrics", timeout=5.0).text  # noqa: ASYNC210
     assert "definitely_not_a_tool_here" not in exposition, (
@@ -565,7 +566,7 @@ async def test_the_request_log_measures_the_whole_call_and_not_the_sse_headers(
     try:
         async with mcp_session(running_server, token=TOKEN) as session:
             result = await session.call_tool("slow", {})
-        assert not result.isError
+        assert not result.is_error
     finally:
         root.removeHandler(keeper)
 

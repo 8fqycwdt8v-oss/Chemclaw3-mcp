@@ -1,6 +1,6 @@
 """`admission_gate`: the one decorator every gated server uses instead of its own copy.
 
-Properties: the tool keeps its signature (FastMCP builds its schema from it), the marker the fleet
+Properties: the tool keeps its signature (MCPServer builds its schema from it), the marker the fleet
 tests look for is stamped, the gate and the charge are looked up per call (so a test that swaps a
 server's gate is obeyed), the charge names the tool, and a call its signature refuses costs no slot.
 """

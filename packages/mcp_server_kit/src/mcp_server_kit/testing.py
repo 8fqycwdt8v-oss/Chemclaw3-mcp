@@ -26,6 +26,7 @@ from typing import Any, Literal, Self
 
 # `[testing]`-extra only: drives a running server and is never imported by a serving image.
 import httpx  # noqa: TID253
+import httpx2  # noqa: TID253
 import yaml
 from chemclaw_contracts import CONTRACT_VERSION_PATTERN
 from chemclaw_contracts.rpc import rpc_path
@@ -268,8 +269,8 @@ async def served_tools(base_url: str, *, token: str | None = None) -> list[str]:
     """
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     async with (
-        httpx.AsyncClient(headers=headers) as http_client,
-        streamable_http_client(base_url, http_client=http_client) as (read, write, _),
+        httpx2.AsyncClient(headers=headers) as http_client,
+        streamable_http_client(base_url, http_client=http_client) as (read, write),
         ClientSession(read, write) as session,
     ):
         await session.initialize()
@@ -310,7 +311,7 @@ def tool_surface(tools: Iterable[Tool]) -> dict[str, dict[str, dict[str, Any]]]:
     """
     surface: dict[str, dict[str, dict[str, Any]]] = {}
     for tool in tools:
-        schema = tool.inputSchema or {}
+        schema = tool.input_schema or {}
         properties = schema.get("properties") or {}
         required = set(schema.get("required") or [])
         arguments: dict[str, dict[str, Any]] = {}
@@ -499,7 +500,7 @@ def assert_wire_contract(
             )
     for name in sorted(set(served) & set(requests) & set(responses)):
         tool = served[name]
-        schema = tool.inputSchema or {}
+        schema = tool.input_schema or {}
         contract = requests[name].model_json_schema(mode="validation")
         problems += _shape_differences(
             _schema_shape(contract, contract.get("$defs", {}), skipped),
@@ -507,7 +508,7 @@ def assert_wire_contract(
             subset=False,
             where=f"{name} input",
         )
-        output = tool.outputSchema or {}
+        output = tool.output_schema or {}
         answer = responses[name].model_json_schema(mode="serialization")
         expected = _schema_shape(answer, answer.get("$defs", {}), frozenset(unlisted.get(name, ())))
         problems += _shape_differences(
@@ -751,19 +752,19 @@ async def assert_rpc_agrees_with_mcp(
     """
     base = base_url.rstrip("/")
     async with (
-        httpx.AsyncClient(
-            headers={"Authorization": f"Bearer {token}"}, timeout=httpx.Timeout(300.0)
+        httpx2.AsyncClient(
+            headers={"Authorization": f"Bearer {token}"}, timeout=300.0
         ) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (read, write, _),
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (read, write),
         ClientSession(read, write) as session,
     ):
         await session.initialize()
         for tool, arguments in cases:
             over_mcp = await session.call_tool(tool, dict(arguments))
-            assert over_mcp.isError is False, f"{tool}: {over_mcp.content}"
+            assert over_mcp.is_error is False, f"{tool}: {over_mcp.content}"
             response = await http_client.post(f"{base}{rpc_path(tool)}", json=dict(arguments))
             assert response.status_code == 200, f"{tool}: {response.status_code} {response.text}"
-            assert response.json() == over_mcp.structuredContent, (
+            assert response.json() == over_mcp.structured_content, (
                 f"{tool}: /rpc and /mcp answered the same arguments differently"
             )
             # What a caller that reads the text block (as Chemclaw3's MCP client does) decodes.

@@ -30,8 +30,8 @@ from collections.abc import Callable
 from typing import Any
 
 from chemclaw_contracts.rpc import RPC_PREFIX, RpcError
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.utilities.func_metadata import ArgModelBase
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.utilities.func_metadata import ArgModelBase
 from mcp.types import INVALID_PARAMS, PARSE_ERROR
 from pydantic import BaseModel, ValidationInfo, create_model, field_validator
 from starlette.responses import JSONResponse, PlainTextResponse
@@ -113,7 +113,7 @@ def finite_arguments(model: type[ArgModelBase]) -> type[ArgModelBase]:
     )
 
 
-def refuse_non_finite_arguments(server: FastMCP) -> None:
+def refuse_non_finite_arguments(server: MCPServer) -> None:
     """Install `finite_arguments` on every tool `server` serves.
 
     `FuncMetadata` reads `arg_model` on every call, so replacing it applies to every later call.
@@ -153,7 +153,7 @@ def _finite_answer(tool: str, fn: Callable[..., Any], is_async: bool) -> Callabl
     return run
 
 
-def refuse_non_finite_answers(server: FastMCP) -> None:
+def refuse_non_finite_answers(server: MCPServer) -> None:
     """Install `_finite_answer` on every tool `server` serves, before its answer is serialised."""
     for tool in server._tool_manager.list_tools():
         tool.fn = _finite_answer(tool.name, tool.fn, tool.is_async)

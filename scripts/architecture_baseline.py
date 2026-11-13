@@ -31,6 +31,7 @@ import tokenize
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +56,6 @@ def _ms(seconds: float) -> float:
 
 async def _mcp_round_trips(base: str, token: str, name: str) -> dict[str, Any]:
     """Time `initialize` + `list_tools` (and `calculation_key` on calc) over a real session."""
-    import httpx
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
 
@@ -66,8 +66,8 @@ async def _mcp_round_trips(base: str, token: str, name: str) -> dict[str, Any]:
     for _ in range(ROUND_TRIPS):
         started = time.perf_counter()
         async with (
-            httpx.AsyncClient(headers=headers) as http_client,
-            streamable_http_client(f"{base}/mcp", http_client=http_client) as (read, write, _),
+            httpx2.AsyncClient(headers=headers) as http_client,
+            streamable_http_client(f"{base}/mcp", http_client=http_client) as (read, write),
             ClientSession(read, write) as session,
         ):
             await session.initialize()
@@ -79,7 +79,7 @@ async def _mcp_round_trips(base: str, token: str, name: str) -> dict[str, Any]:
                 key_started = time.perf_counter()
                 result = await session.call_tool("calculation_key", arguments)
                 keys.append(time.perf_counter() - key_started)
-                if result.isError:
+                if result.is_error:
                     raise RuntimeError(f"calculation_key failed: {result.content}")
     measured: dict[str, Any] = {
         "tools": tool_count,

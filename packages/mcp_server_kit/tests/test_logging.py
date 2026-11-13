@@ -1,6 +1,6 @@
 """What a log line in this fleet carries, and that this fleet decides it.
 
-`FastMCP.__init__` calls upstream's `configure_logging`, installing a bare `"%(message)s"`
+`MCPServer.__init__` calls upstream's `configure_logging`, installing a bare `"%(message)s"`
 handler at import of a server's `tools.py`, before `connector_app` runs. So:
 
 - **`configure_logging()` must force**, or it is a no-op against the existing root handler.
@@ -17,7 +17,7 @@ import logging
 from collections.abc import Iterator
 
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit.app import connector_app
 from mcp_server_kit.identity import bind_caller, reset_caller
 from mcp_server_kit.logging import (
@@ -54,15 +54,15 @@ def _captured(record_level: int = logging.INFO) -> tuple[logging.Handler, list[l
 
 
 def test_fastmcp_still_configures_the_root_logger_behind_our_backs() -> None:
-    """The installed `mcp` still configures the root logger at `FastMCP` construction.
+    """The installed `mcp` still configures the root logger at `MCPServer` construction.
 
     If upstream stops, this goes red and the `force=True` reasoning can be re-examined.
     """
     root = logging.getLogger()
     root.handlers = []
-    FastMCP("probe-upstream-surface")
+    MCPServer("probe-upstream-surface")
     assert root.handlers, (
-        "mcp no longer configures the root logger at FastMCP construction; the ordering "
+        "mcp no longer configures the root logger at MCPServer construction; the ordering "
         "`configure_logging(force=True)` defends against may have changed"
     )
     formats = {handler.formatter._fmt for handler in root.handlers if handler.formatter}
@@ -75,7 +75,7 @@ def test_fastmcp_still_configures_the_root_logger_behind_our_backs() -> None:
 def test_connector_app_wins_that_race(monkeypatch: pytest.MonkeyPatch) -> None:
     """A server started the normal way ends up with *our* format, not upstream's.
 
-    `FastMCP` first (as importing `tools.py` does), then the app's `lifespan` via `TestClient`,
+    `MCPServer` first (as importing `tools.py` does), then the app's `lifespan` via `TestClient`,
     since the configuration runs at startup, not at app construction.
     """
     from fastapi.testclient import TestClient
@@ -83,7 +83,7 @@ def test_connector_app_wins_that_race(monkeypatch: pytest.MonkeyPatch) -> None:
     logging.getLogger().handlers = []
     monkeypatch.delenv("MCP_LOG_JSON", raising=False)
     monkeypatch.setenv("MCP_LOG_FORMAT", "%(levelname)s|%(name)s|%(message)s")
-    server = FastMCP("probe-force")
+    server = MCPServer("probe-force")
     app = connector_app(server, name="probe-force")
     with TestClient(app) as client:
         client.get("/healthz")
@@ -106,7 +106,7 @@ def test_building_an_app_does_not_reconfigure_the_importing_process() -> None:
     root.setLevel(logging.DEBUG)
     last_resort_filters = len(logging.lastResort.filters) if logging.lastResort else 0
 
-    connector_app(FastMCP("probe-import-purity"), name="probe-import-purity")
+    connector_app(MCPServer("probe-import-purity"), name="probe-import-purity")
 
     assert host in root.handlers, "building an app tore out a handler its host had installed"
     assert root.level == logging.DEBUG, "building an app changed its host's root log level"

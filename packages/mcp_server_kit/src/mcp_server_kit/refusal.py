@@ -14,13 +14,14 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from pydantic import ValidationError
 
 __all__ = [
     "MAX_REFUSAL_CHARS",
     "MAX_REPORTED_ERRORS",
     "bounded_message",
+    "caller_text",
     "is_caller_safe",
     "validation_message",
 ]
@@ -37,9 +38,24 @@ def is_caller_safe(exc: ToolError) -> bool:
     """Whether this `ToolError` is a refusal the model may read, rather than a fault to hide.
 
     Caller-safe: a chained `ValueError` (including pydantic's `ValidationError`), or upstream's
-    unchained `Unknown tool` error; a failing tool body otherwise arrives chained to its real cause.
+    unchained `Unknown tool` error. A tool body that raises `ValueError` arrives as an
+    `UnexpectedToolError` (message `Error executing tool <name>`, cause the `ValueError`), which is
+    a     refusal only when that cause is a `ValueError`; any other cause is a fault.
     """
+    if isinstance(exc, UnexpectedToolError):
+        return isinstance(exc.__cause__, ValueError)
     return exc.__cause__ is None or isinstance(exc.__cause__, ValueError)
+
+
+def caller_text(exc: ToolError, tool: str) -> str:
+    """The text a caller-safe `exc` shows: the refusal's own words, not upstream's generic notice.
+
+    `UnexpectedToolError` carries only `Error executing tool <name>` and withholds the cause, so the
+    `ValueError`'s message is restored here under the same prefix.
+    """
+    if isinstance(exc, UnexpectedToolError) and isinstance(exc.__cause__, ValueError):
+        return f"Error executing tool {tool}: {exc.__cause__}"
+    return str(exc)
 
 
 def bounded_message(text: str) -> str:

@@ -19,7 +19,7 @@ from typing import Any
 import anyio
 import httpx
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit.app import connector_app
 from mcp_server_kit.sessions import (
     _USED,
@@ -38,9 +38,9 @@ SLOW_TOOL_SECONDS = 2.5
 PROTOCOL_VERSION = "2025-06-18"
 
 
-def _probe_server(name: str) -> FastMCP:
+def _probe_server(name: str) -> MCPServer:
     """A server with one instant tool and one that outlives the idle timeout on purpose."""
-    server = FastMCP(name)
+    server = MCPServer(name)
 
     @server.tool()
     def echo(text: str) -> str:
@@ -162,12 +162,12 @@ async def test_a_session_with_a_call_in_flight_is_not_reaped(
     with serving(app) as base:
         async with mcp_session(base, token=TOKEN) as session:
             result = await session.call_tool("slow", {})
-            assert not result.isError, result.content
+            assert not result.is_error, result.content
             assert "finished" in result.content[0].text
             # The deadline is restored when the call returns, not abandoned: the session is still
             # here immediately afterwards, which is what "held open" has to mean.
             still_here = await session.call_tool("echo", {"text": "after"})
-            assert not still_here.isError
+            assert not still_here.is_error
 
 
 @pytest.mark.parametrize("interfering", ["ping", "tools/list"])
@@ -190,7 +190,7 @@ async def test_a_second_request_does_not_reap_the_call_in_flight(
             else:
                 await session.list_tools()
             result = await asyncio.wait_for(call, timeout=SLOW_TOOL_SECONDS * 3)
-            assert not result.isError, result.content
+            assert not result.is_error, result.content
             assert "finished" in result.content[0].text
 
 

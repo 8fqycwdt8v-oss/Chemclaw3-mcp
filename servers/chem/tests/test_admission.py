@@ -199,7 +199,7 @@ async def test_every_other_tool_stays_answerable_while_the_pod_is_rendering(
     running = asyncio.ensure_future(tools.render_structure("CCO"))
     await asyncio.to_thread(blocking.started.wait, 30)
 
-    assert (await tools.resolve_compound("water")).structuredContent == {
+    assert (await tools.resolve_compound("water")).structured_content == {
         "result": {"query": "water", "smiles": "O", "name": "water", "source": "synonym"}
     }
     assert await tools.enumerate_torsions("CC(=O)Nc1ccccc1") is not None
@@ -308,8 +308,8 @@ def test_the_shipped_gate_enforces_the_shipped_default() -> None:
 def test_a_gated_tool_still_advertises_its_real_signature() -> None:
     """`functools.wraps` is load-bearing: without it the tool's schema is `(*args, **kwargs)`.
 
-    FastMCP builds the input schema from `inspect.signature`, which follows `__wrapped__`.
+    MCPServer builds the input schema from `inspect.signature`, which follows `__wrapped__`.
     """
     schema = asyncio.run(tools.server.list_tools())
     rendered = next(tool for tool in schema if tool.name == "render_structure")
-    assert set(rendered.inputSchema["properties"]) == {"smiles", "highlight_atoms"}
+    assert set(rendered.input_schema["properties"]) == {"smiles", "highlight_atoms"}

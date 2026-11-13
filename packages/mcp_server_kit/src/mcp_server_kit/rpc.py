@@ -18,9 +18,9 @@ from typing import Any
 from chemclaw_contracts.rpc import RPC_PREFIX, RpcError, RpcErrorKind, WireRequest
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
-from mcp.server.transport_security import TransportSecurityMiddleware
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecurityMiddleware, TransportSecuritySettings
 from pydantic import ValidationError
 from starlette.responses import Response
 
@@ -69,11 +69,11 @@ def _arguments(model: type[WireRequest], payload: object) -> dict[str, Any] | st
         return redact_secrets(validation_message(exc))
 
 
-def _check_served(server: FastMCP, models: Mapping[str, type[WireRequest]]) -> None:
+def _check_served(server: MCPServer, models: Mapping[str, type[WireRequest]]) -> None:
     """Refuse, at build, an operation the server could not answer.
 
     Each model must name its own tool, the server must serve it, and the tool must have an output
-    schema (without one FastMCP returns no structured content for the route to send).
+    schema (without one MCPServer returns no structured content for the route to send).
     """
     manager = server._tool_manager
     for operation, model in models.items():
@@ -89,17 +89,22 @@ def _check_served(server: FastMCP, models: Mapping[str, type[WireRequest]]) -> N
             raise ValueError(f"rpc operation {operation!r} has no output schema to answer with")
 
 
-def rpc_routes(server: FastMCP, *, name: str, models: Mapping[str, type[WireRequest]]) -> APIRouter:
+def rpc_routes(
+    server: MCPServer,
+    *,
+    name: str,
+    models: Mapping[str, type[WireRequest]],
+    transport_security: TransportSecuritySettings,
+) -> APIRouter:
     """The router for `POST /rpc/<operation>`, one operation per `models` entry (a tool each).
 
     An operation outside `models` is a 404, so the served set is exactly `models`. Call it after the
-    tool-call wrappers and `transport_security` are installed (`connector_app` does) and include the
+    tool-call wrappers are installed (`connector_app` does) and include the
     router before the `/` mount. Raises `ValueError` for an operation that is not a served tool
     with an output schema, or whose model is for another tool.
     """
     _check_served(server, models)
-    guard = TransportSecurityMiddleware(server.settings.transport_security)
-    manager = server._tool_manager
+    guard = TransportSecurityMiddleware(transport_security)
     router = APIRouter()
 
     def is_refusal(exc: BaseException) -> bool:
@@ -139,12 +144,10 @@ def rpc_routes(server: FastMCP, *, name: str, models: Mapping[str, type[WireRequ
             with tool_call_span(
                 request.headers, server=name, tool=operation, is_refusal=is_refusal
             ):
-                answer: Any = await manager.call_tool(
-                    operation, arguments, context=None, convert_result=True
-                )
+                answer: Any = await server.call_tool(operation, arguments)
         except ToolError as exc:
             return _tool_error(exc, operation)
-        # `(unstructured, structured)`: the pair FastMCP gives the MCP transport.
-        return JSONResponse(answer[1])
+        # The structured half of the `CallToolResult` MCPServer gives the MCP transport.
+        return JSONResponse(answer.structured_content)
 
     return router

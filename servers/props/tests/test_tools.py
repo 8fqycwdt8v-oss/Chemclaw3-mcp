@@ -257,7 +257,7 @@ def test_the_compare_bound_is_the_one_the_tool_schema_advertises() -> None:
     """
     advertised = asyncio.run(tools.server.list_tools())
     schema = next(
-        tool.inputSchema for tool in advertised if tool.name == "compare_solvent_properties"
+        tool.input_schema for tool in advertised if tool.name == "compare_solvent_properties"
     )
     names = schema["properties"]["names"]
     assert names["maxItems"] == tools.MAX_COMPARED_SOLVENTS

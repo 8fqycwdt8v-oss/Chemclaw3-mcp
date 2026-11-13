@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from mcp import ClientSession
@@ -114,8 +115,8 @@ async def test_the_bearer_credential_is_enforced_on_the_mounted_mcp_surface(
 async def _session(base: str) -> AsyncIterator[ClientSession]:
     """An initialised MCP session carrying the bearer token on the real path."""
     async with (
-        httpx.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -132,9 +133,9 @@ async def test_a_real_mcp_session_lists_and_calls_a_tool(running_server: str) ->
         result = await session.call_tool(
             "predict_forward_reaction", {"reactants": "CC(=O)Cl.Nc1ccccc1", "top_k": 2}
         )
-        assert result.isError is False
-        assert result.structuredContent is not None
-        consensus = result.structuredContent["consensus"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        consensus = result.structured_content["consensus"]
         assert consensus[0]["product_smiles"] == "CC(=O)Nc1ccccc1"
         assert consensus[0]["vote_count"] == 2
 
@@ -149,5 +150,5 @@ async def test_an_unknown_model_reaches_the_agent_as_a_usable_message(running_se
         result = await session.call_tool(
             "predict_forward_single_model", {"model_name": "nope", "reactants": "CCO"}
         )
-        assert result.isError is True
+        assert result.is_error is True
         assert "fake_a" in str(result.content)

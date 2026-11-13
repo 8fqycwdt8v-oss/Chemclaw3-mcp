@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from chemclaw_mcp_props.engine import records
@@ -113,8 +114,8 @@ async def _session(base: str) -> AsyncIterator[ClientSession]:
     path rather than injected past it.
     """
     async with (
-        httpx.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -129,9 +130,9 @@ async def test_a_real_mcp_session_lists_and_calls_a_tool(running_server: str) ->
         assert "solvent_properties" in names
 
         result = await session.call_tool("solvent_properties", {"name": "2-MeTHF"})
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["boiling_point_c"] == 80.2
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["boiling_point_c"] == 80.2
 
         # The manifest is a claim about this surface; here is where the claim is checked against
         # the server that is actually running.
@@ -142,7 +143,7 @@ async def test_a_bad_argument_reaches_the_agent_as_a_usable_message(running_serv
     """A deliberately worded domain error passes through; an internal one would not."""
     async with _session(running_server) as session:
         result = await session.call_tool("solvent_properties", {"name": "unobtainium"})
-        assert result.isError is True
+        assert result.is_error is True
         assert "vendored solvent table" in str(result.content)
 
 
@@ -159,10 +160,10 @@ async def test_a_comparison_longer_than_the_table_is_refused_at_the_transport(
         listed = await session.list_tools()
         tool = next(t for t in listed.tools if t.name == "compare_solvent_properties")
         # Advertised, so the model can size the request rather than discover the limit by failing.
-        assert tool.inputSchema["properties"]["names"]["maxItems"] == len(records.all_solvents())
+        assert tool.input_schema["properties"]["names"]["maxItems"] == len(records.all_solvents())
 
         result = await session.call_tool("compare_solvent_properties", {"names": ["dcm"] * 100_000})
-        assert result.isError is True
+        assert result.is_error is True
         # A pydantic ValidationError is a ValueError, so the kit's sanitiser lets it through: the
         # agent is told the bound instead of "an internal error occurred".
         assert "at most" in str(result.content)
@@ -170,6 +171,6 @@ async def test_a_comparison_longer_than_the_table_is_refused_at_the_transport(
         # And the legitimate request the bound is sized for still answers.
         every = [solvent.name for solvent in records.all_solvents()]
         ok = await session.call_tool("compare_solvent_properties", {"names": every})
-        assert ok.isError is False
-        assert ok.structuredContent is not None
-        assert len(ok.structuredContent["rows"]) == len(every)
+        assert ok.is_error is False
+        assert ok.structured_content is not None
+        assert len(ok.structured_content["rows"]) == len(every)

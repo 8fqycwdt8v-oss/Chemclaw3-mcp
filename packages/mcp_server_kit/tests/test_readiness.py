@@ -18,7 +18,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit import degradation
 from mcp_server_kit.app import READINESS_FAILURE_TTL_SECONDS, connector_app
 from mcp_server_kit.datasets import Dataset
@@ -52,7 +52,7 @@ class _Recorder:
 
 def _client(readiness: _Recorder, *, name: str) -> httpx.AsyncClient:
     """An HTTP client speaking to the real `connector_app` over ASGI, with no credential."""
-    app = connector_app(FastMCP(name), name=name, token_env=None, readiness=readiness)
+    app = connector_app(MCPServer(name), name=name, token_env=None, readiness=readiness)
     return httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://readiness.test"
     )
@@ -151,7 +151,7 @@ async def test_a_recovered_server_is_readied_once_the_memo_expires(
         return (healthy,)
 
     app = connector_app(
-        FastMCP("readiness-recovery"),
+        MCPServer("readiness-recovery"),
         name="readiness-recovery",
         token_env=None,
         readiness=readiness,
@@ -194,7 +194,7 @@ async def test_only_a_permanent_cause_answers_unready(cause: str) -> None:
         raise exc
 
     app = connector_app(
-        FastMCP(f"verdict-{cause}"), name=f"verdict-{cause}", token_env=None, readiness=readiness
+        MCPServer(f"verdict-{cause}"), name=f"verdict-{cause}", token_env=None, readiness=readiness
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://readiness.test"
@@ -246,7 +246,7 @@ async def test_the_transient_verdict_is_counted_for_a_scrape() -> None:
         raise MemoryError("Unable to allocate 48.0 MiB for an array")
 
     app = connector_app(
-        FastMCP("readiness-counted"),
+        MCPServer("readiness-counted"),
         name="readiness-counted",
         token_env=None,
         readiness=readiness,

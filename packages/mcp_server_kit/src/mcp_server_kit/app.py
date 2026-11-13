@@ -1,4 +1,4 @@
-"""`connector_app()` — wrap a `FastMCP` capability as the FastAPI app Chemclaw3 dials.
+"""`connector_app()` — wrap a `MCPServer` capability as the FastAPI app Chemclaw3 dials.
 
 Every server has the same shape — `/healthz` (readiness), `/livez` (liveness), `/metrics`, and
 `/mcp` (streamable HTTP); a backend adds `/rpc/<tool>` (HTTP/JSON, `rpc.py`) — written once here so
@@ -9,10 +9,10 @@ the cross-cutting behaviours cannot be forgotten one server at a time. Each is q
 - The caller and the trace are re-bound per tool call, because a tool body runs in the session
   manager's task, not the request's.
 - An unexpected tool exception never reaches the model verbatim (`_sanitize_tool_errors`).
-- Validators, the default executor, session lifetime/ceiling, non-finite arguments, where a large
-  call is validated and the DNS-rebinding allow-list are handled by `schema_cache`, `executor`,
-  `sessions`, `finite`, `validation` and `rebinding`.
-- Logging, the validator cache and the executor are configured in the lifespan, not at import, so
+- The default executor, session lifetime/ceiling, non-finite arguments, where a large call is
+  validated and the DNS-rebinding allow-list are handled by `executor`, `sessions`, `finite`,
+  `validation` and `rebinding`.
+- Logging and the executor are configured in the lifespan, not at import, so
   importing a server's `app` module changes nothing about the importing process.
 """
 
@@ -32,9 +32,8 @@ from chemclaw_contracts import contract_version
 from chemclaw_contracts.rpc import WireRequest, rpc_path
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
-from mcp.server.lowlevel.server import request_ctx
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, generate_latest
 from starlette.responses import Response
 
@@ -67,10 +66,9 @@ from mcp_server_kit.identity import (
 from mcp_server_kit.limits import effective_bounds
 from mcp_server_kit.logging import configure_logging, redact_secrets, register_secret_env
 from mcp_server_kit.metrics import BUILD_INFO, READY, TOOL_CALLS, TOOL_DURATION, UNKNOWN_TOOL
-from mcp_server_kit.rebinding import apply_allowed_hosts
-from mcp_server_kit.refusal import bounded_message, is_caller_safe
+from mcp_server_kit.rebinding import allowed_host_settings
+from mcp_server_kit.refusal import bounded_message, caller_text, is_caller_safe
 from mcp_server_kit.rpc import rpc_routes
-from mcp_server_kit.schema_cache import install_validator_cache
 from mcp_server_kit.sessions import apply_session_ceiling, apply_session_idle_timeout
 from mcp_server_kit.tracing import tool_call_span
 from mcp_server_kit.validation import offload_large_argument_validation
@@ -93,7 +91,7 @@ READINESS_FAILURE_TTL_SECONDS = 5.0
 READINESS_COMPONENT = "readiness"
 register_components(READINESS_COMPONENT)
 
-# Set on a `FastMCP` the first time `connector_app` wraps it, so a second call is refused rather
+# Set on a `MCPServer` the first time `connector_app` wraps it, so a second call is refused rather
 # than silently doubling every count. See `_claim_server`.
 _WRAPPED_BY = "_mcp_server_kit_wrapped_as"
 
@@ -101,6 +99,37 @@ _WRAPPED_BY = "_mcp_server_kit_wrapped_as"
 def _requested_tool(args: tuple[Any, ...], kwargs: dict[str, Any]) -> object:
     """The tool name this `call_tool` invocation asked for, positional or keyword."""
     return args[0] if args else kwargs.get("name", "")
+
+
+def _request_headers(args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
+    """The HTTP headers of the request this `call_tool` invocation serves, or `None` without one.
+
+    The tool manager receives the call's `Context` as its third positional argument (or `context=`);
+    its `request_context.request` is the Starlette request on the HTTP transport. A direct call (a
+    test, `/rpc`'s `context=None`) has none, so its binding stands.
+    """
+    context = args[2] if len(args) > 2 else kwargs.get("context")
+    try:
+        request = context.request_context.request if context is not None else None
+    except ValueError:  # a `Context` built outside a request
+        return None
+    return getattr(request, "headers", None)
+
+
+def _tool_manager_of(server: MCPServer) -> Any:
+    """The server's tool manager, or a refusal to start without one.
+
+    Every per-call behaviour (caller binding, trace, sanitiser, counters) wraps its `call_tool`, so
+    a release that moves it must fail the build rather than serve with the guards silently off.
+    """
+    manager = getattr(server, "_tool_manager", None)
+    if manager is None or not callable(getattr(manager, "call_tool", None)):
+        raise RuntimeError(
+            "this mcp release exposes no tool manager to wrap; refusing to serve without caller "
+            "binding, tracing, the error sanitiser and the call counters "
+            "(packages/mcp_server_kit/tests/test_upstream_surface.py names what moved)"
+        )
+    return manager
 
 
 def _served_tool_name(manager: Any, requested: object) -> str:
@@ -114,22 +143,19 @@ def _served_tool_name(manager: Any, requested: object) -> str:
     return UNKNOWN_TOOL
 
 
-def _bind_caller_per_tool_call(server: FastMCP) -> None:
+def _bind_caller_per_tool_call(server: MCPServer) -> None:
     """Re-bind the caller from the request each tool call is serving.
 
-    `request_ctx` carries the serving request into the tool body's task; with none (a direct call in
-    a test) the middleware's binding stands. Tools only: resource and prompt handlers are captured
+    The call's `Context` carries the serving request; with none (a direct call in a test) the
+    middleware's binding stands. Tools only: resource and prompt handlers are captured
     before this runs, so no server may register either
     (`test_no_server_registers_a_resource_or_a_prompt`).
     """
-    manager = getattr(server, "_tool_manager", None)
-    if manager is None:  # pragma: no cover - a future mcp release with a real middleware hook
-        logger.warning("this mcp version exposes no tool manager; caller binding is HTTP-only")
-        return
+    manager = _tool_manager_of(server)
     wrapped = manager.call_tool
 
     async def call_tool(*args: Any, **kwargs: Any) -> Any:
-        headers = getattr(getattr(request_ctx.get(None), "request", None), "headers", None)
+        headers = _request_headers(args, kwargs)
         if headers is None:
             return await wrapped(*args, **kwargs)
         tokens = bind_caller(
@@ -145,16 +171,14 @@ def _bind_caller_per_tool_call(server: FastMCP) -> None:
     manager.call_tool = call_tool
 
 
-def _continue_trace_per_tool_call(server: FastMCP, *, name: str) -> None:
+def _continue_trace_per_tool_call(server: MCPServer, *, name: str) -> None:
     """Open a span for each tool call, parented on the `traceparent` that call's request carried.
 
     Per tool call for the same reason as `_bind_caller_per_tool_call`. The span name is clamped by
     `_served_tool_name` and its error status follows `is_caller_safe`, so span and metric agree.
     Inert unless a deployment enables tracing; nothing is exported from here (see `tracing.py`).
     """
-    manager = getattr(server, "_tool_manager", None)
-    if manager is None:  # pragma: no cover - see `_bind_caller_per_tool_call`
-        return
+    manager = _tool_manager_of(server)
     wrapped = manager.call_tool
 
     def is_refusal(exc: BaseException) -> bool:
@@ -162,7 +186,7 @@ def _continue_trace_per_tool_call(server: FastMCP, *, name: str) -> None:
         return isinstance(exc, ToolError) and is_caller_safe(exc)
 
     async def call_tool(*args: Any, **kwargs: Any) -> Any:
-        headers = getattr(getattr(request_ctx.get(None), "request", None), "headers", None)
+        headers = _request_headers(args, kwargs)
         if headers is None:
             return await wrapped(*args, **kwargs)
         tool = _served_tool_name(manager, _requested_tool(args, kwargs))
@@ -172,16 +196,14 @@ def _continue_trace_per_tool_call(server: FastMCP, *, name: str) -> None:
     manager.call_tool = call_tool
 
 
-def _sanitize_tool_errors(server: FastMCP, *, name: str) -> None:
+def _sanitize_tool_errors(server: MCPServer, *, name: str) -> None:
     """Replace an unexpected tool exception's text with a generic notice before a caller sees it.
 
     A caller-safe error (`is_caller_safe`) passes, redacted; anything else is logged and replaced.
-    Tools only: `FastMCP.read_resource`/`get_prompt` wrap errors inside their own bodies where this
-    cannot reach, so no server may register either.
+    Tools only: `MCPServer.read_resource`/`get_prompt` wrap errors inside their own bodies where
+    this     cannot reach, so no server may register either.
     """
-    manager = getattr(server, "_tool_manager", None)
-    if manager is None:  # pragma: no cover - see `_bind_caller_per_tool_call`
-        return
+    manager = _tool_manager_of(server)
     wrapped = manager.call_tool
 
     async def call_tool(*args: Any, **kwargs: Any) -> Any:
@@ -191,8 +213,12 @@ def _sanitize_tool_errors(server: FastMCP, *, name: str) -> None:
             if is_caller_safe(exc):
                 # Even a caller-safe message is redacted: a validation error quotes its input, which
                 # is where a secret would land. Bounded first, so the scan is never over megabytes.
-                # Re-raised unchanged when both are no-ops, keeping the traceback.
-                redacted = redact_secrets(bounded_message(str(exc)))
+                # A tool body's `ValueError` arrives as an `UnexpectedToolError` that withholds its
+                # text; `caller_text` restores the refusal's own words. Re-raised unchanged when
+                # nothing changed, keeping the traceback.
+                tool = _served_tool_name(manager, _requested_tool(args, kwargs))
+                text = caller_text(exc, tool)
+                redacted = redact_secrets(bounded_message(text))
                 if redacted == str(exc):
                     raise
                 raise ToolError(redacted) from exc.__cause__
@@ -212,16 +238,14 @@ def _sanitize_tool_errors(server: FastMCP, *, name: str) -> None:
     manager.call_tool = call_tool
 
 
-def _instrument_tool_calls(server: FastMCP, *, name: str) -> None:
+def _instrument_tool_calls(server: MCPServer, *, name: str) -> None:
     """Count and time every tool call, at the one seam the whole fleet shares.
 
     `outcome` splits on `is_caller_safe`: rising `refused` is a model/catalogue problem, rising
     `failed` a broken server. Applied outside the sanitiser so it books what the caller was told,
     and it never reads who is asking.
     """
-    manager = getattr(server, "_tool_manager", None)
-    if manager is None:  # pragma: no cover - see `_bind_caller_per_tool_call`
-        return
+    manager = _tool_manager_of(server)
     wrapped = manager.call_tool
 
     async def call_tool(*args: Any, **kwargs: Any) -> Any:
@@ -245,18 +269,32 @@ def _instrument_tool_calls(server: FastMCP, *, name: str) -> None:
     manager.call_tool = call_tool
 
 
-def _claim_server(server: FastMCP, *, name: str) -> None:
-    """Refuse to wrap one `FastMCP` twice, because wrapping is not idempotent.
+def _drop_the_sdk_spans(server: MCPServer) -> None:
+    """Remove upstream's built-in OpenTelemetry middleware, so `tracing.py` is the one span source.
+
+    mcp 2 opens a span per request named with the caller's tool name and records an exception's text
+    on it, under whichever tracer provider the process has. This fleet's spans carry identifiers
+    only and a tool name clamped to the served surface (`_served_tool_name`), so the SDK's are
+    removed.
+    A release that renames the class leaves them in place, and `test_upstream_surface.py` goes red.
+    """
+    server.middleware[:] = [
+        m for m in server.middleware if type(m).__name__ != "OpenTelemetryMiddleware"
+    ]
+
+
+def _claim_server(server: MCPServer, *, name: str) -> None:
+    """Refuse to wrap one `MCPServer` twice, because wrapping is not idempotent.
 
     Every per-call behaviour wraps `_tool_manager.call_tool`, so a second wrap would double every
-    count, span and sanitiser pass. Two apps need two `FastMCP`s.
+    count, span and sanitiser pass. Two apps need two `MCPServer`s.
     """
     claimed = getattr(server, _WRAPPED_BY, None)
     if claimed is not None:
         raise RuntimeError(
-            f"connector_app() has already wrapped this FastMCP as {claimed!r}; wrapping it again "
+            f"connector_app() has already wrapped this MCPServer as {claimed!r}; wrapping it again "
             f"as {name!r} would stack a second set of tool-call wrappers, so every metric, span "
-            "and log line for one call would be recorded twice. Build a second FastMCP instead."
+            "and log line for one call would be recorded twice. Build a second MCPServer instead."
         )
     setattr(server, _WRAPPED_BY, name)
 
@@ -272,15 +310,15 @@ def server_revision() -> str:
     return os.environ.get("MCP_SERVER_REVISION", "") or "unknown"
 
 
-def _stamp_revision(server: FastMCP) -> None:
+def _stamp_revision(server: MCPServer) -> None:
     """Put this build's revision in the MCP handshake's `serverInfo.version`.
 
-    Otherwise it reports the SDK's release. `FastMCP` takes no `version`, so this assigns through
-    the private `_mcp_server`;
+    Otherwise it reports an empty version. The servers build `MCPServer("name")` without one, so
+    this     assigns through the private `_lowlevel_server`;
     `tests/test_fleet_images.py::test_the_revision_reaches_the_handshake_and_the_probe` pins that
     coupling.
     """
-    server._mcp_server.version = server_revision()
+    server._lowlevel_server.version = server_revision()
 
 
 def _declared_contract_version(name: str) -> str | None:
@@ -297,7 +335,7 @@ def _declared_contract_version(name: str) -> str | None:
 
 
 def connector_app(
-    server: FastMCP,
+    server: MCPServer,
     *,
     name: str,
     token_env: str | None = None,
@@ -309,7 +347,7 @@ def connector_app(
     """Build the FastAPI app that serves one capability over MCP streamable-HTTP.
 
     Args:
-        server: The `FastMCP` holding this capability's tools; its served set must equal the
+        server: The `MCPServer` holding this capability's tools; its served set must equal the
             manifest's `tools:` list (`servers/*/tests/test_server.py`).
         name: The server's name, matching directory, package suffix and manifest `name`.
         token_env: Environment variable holding the required bearer token, or `None` for a
@@ -331,6 +369,7 @@ def connector_app(
             server does not serve (`rpc.rpc_routes`).
     """
     _claim_server(server, name=name)
+    _drop_the_sdk_spans(server)
     if token_env:
         # The credential this server checks on every request, into the redaction inventory — so it
         # cannot reach a log line through an exception message, an environment dump or a `repr`.
@@ -352,9 +391,10 @@ def connector_app(
     _instrument_tool_calls(server, name=name)
     # After the counter, so the span's duration covers the whole call.
     _continue_trace_per_tool_call(server, name=name)
-    # Before `streamable_http_app()`, which reads it. Raises on an unusable entry, naming it.
-    apply_allowed_hosts(server)
-    mcp_app = server.streamable_http_app()
+    # Raises on an unusable entry, naming it. Handed to the app explicitly: upstream's own default
+    # guard admits loopback only and turns itself off for any other `host`.
+    security = allowed_host_settings()
+    mcp_app = server.streamable_http_app(transport_security=security)
     # After `streamable_http_app()`, which builds the session manager this reaches into.
     apply_session_idle_timeout(server)
     # Installed last so the ceiling is outermost and a refused handshake never reaches the sweep.
@@ -371,13 +411,12 @@ def connector_app(
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         """Configure the process, then run the MCP session manager — the mount does not run it.
 
-        Logging, the validator cache and the default executor are set up here, not in
+        Logging and the default executor are set up here, not in
         `connector_app`, so importing a server's `app` module has no process-wide side effects.
         `configure_logging()` here still runs after upstream's `basicConfig` and uvicorn's
         `dictConfig`; the executor needs a running loop.
         """
         configure_logging()
-        install_validator_cache()
         tool_pool = install_default_executor(server=name)
         try:
             async with server.session_manager.run():
@@ -532,7 +571,7 @@ def connector_app(
 
     # Before the mount, for the same reason as the probes: the `/` mount would answer `/rpc/...`.
     if rpc:
-        app.include_router(rpc_routes(server, name=name, models=rpc))
+        app.include_router(rpc_routes(server, name=name, models=rpc, transport_security=security))
 
     # Mounted last: Starlette matches in definition order, so the routes above win and
     # everything else — notably `/mcp` — falls through to the MCP transport.

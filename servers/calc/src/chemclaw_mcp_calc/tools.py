@@ -22,7 +22,7 @@ import logging
 import subprocess
 from typing import Any, ParamSpec, TypeVar
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit.limits import admission_gate
 
 from chemclaw_mcp_calc.engine import crest_cli, crest_search, xtb_atomic, xtb_props
@@ -67,7 +67,7 @@ from chemclaw_mcp_calc.engine.xtb_props import (
 )
 from chemclaw_mcp_calc.engine.xtb_spec import XtbSpec
 
-server = FastMCP("calc")
+server = MCPServer("calc")
 
 logger = logging.getLogger(__name__)
 

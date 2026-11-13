@@ -189,6 +189,7 @@ async def test_a_crest_search_is_keyed_or_refused_exactly_where_the_search_is() 
         if crest_cli.is_available():
             keyed = await tools.calculation_key(tool, {"structure": water.model_dump()})
             assert keyed is not None
+            assert keyed.key is not None
             assert f"crest-{crest_cli.binary_version()}" in keyed.key.calc_version
             continue
         with pytest.raises(ValueError, match="crest"):
@@ -341,7 +342,7 @@ async def test_each_derivation_accepts_exactly_its_tool_s_arguments() -> None:
 
     A missing parameter makes valid calls refused (loud); a stale one is silent. This catches both.
     """
-    schemas = {tool.name: tool.inputSchema for tool in await tools.server.list_tools()}
+    schemas = {tool.name: tool.input_schema for tool in await tools.server.list_tools()}
     for name, (accepts, _) in COMPUTE_TOOLS.items():
         declared = set(schemas[name].get("properties", {}))
         assert accepts == declared, f"{name}: derivation accepts {accepts}, tool takes {declared}"

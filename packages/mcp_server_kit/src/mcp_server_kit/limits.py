@@ -501,7 +501,7 @@ def admission_gate(
     Both callables are looked up at call time, so a test that replaces the server's gate (or its
     cost) is the gate the tool uses. The wrapped tool is built before it is charged (`admit`), its
     slots come back when the work ends rather than when the caller gives up (`hold`), and
-    `functools.wraps` keeps the signature FastMCP builds the argument schema from.
+    `functools.wraps` keeps the signature MCPServer builds the argument schema from.
 
         _admitted = admission_gate(lambda: _admission, lambda name: _admission.acquire(name))
 

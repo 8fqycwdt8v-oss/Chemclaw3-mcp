@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from chemclaw_mcp_thermalsafety.engine import selftest
@@ -154,8 +155,8 @@ async def test_the_bearer_credential_is_enforced_on_the_mounted_mcp_surface(
 async def _session(base: str) -> AsyncIterator[ClientSession]:
     """An initialised MCP session against the running server, carrying the bearer token."""
     async with (
-        httpx.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -182,12 +183,12 @@ async def test_a_real_mcp_session_lists_and_calls_a_tool(running_server: str) ->
                 "specific_heat_kj_per_kg_k": 1.9,
             },
         )
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["adiabatic_temperature_rise_k"] == pytest.approx(
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["adiabatic_temperature_rise_k"] == pytest.approx(
             1500.0 / 95.0
         )
-        assert result.structuredContent["basis"]
+        assert result.structured_content["basis"]
 
         # The manifest is a claim about this surface; here is where it is checked against the
         # server that is actually running — including that all seven are classified exactly once.
@@ -209,13 +210,13 @@ async def test_a_bad_input_reaches_the_agent_as_a_usable_message(running_server:
                 "accumulation_fraction": 30.0,
             },
         )
-        assert refused.isError is True
+        assert refused.is_error is True
         assert "accumulation_fraction" in str(refused.content)
 
         bad_formula = await session.call_tool(
             "oxygen_balance_screen", {"molecular_formula": "Ca(NO3)2"}
         )
-        assert bad_formula.isError is True
+        assert bad_formula.is_error is True
         assert "parentheses" in str(bad_formula.content)
 
 
@@ -238,10 +239,10 @@ async def test_the_semenov_answer_carries_its_not_an_sadt_disclaimer_over_the_wi
                 "surface_area_m2": 0.5,
             },
         )
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert "NOT an SADT" in result.structuredContent["basis"]
-        assert result.structuredContent["rounded_up_to_five_c"] % 5 == 0
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert "NOT an SADT" in result.structured_content["basis"]
+        assert result.structured_content["rounded_up_to_five_c"] % 5 == 0
 
 
 async def test_an_oversized_formula_is_refused_at_the_transport(running_server: str) -> None:
@@ -252,5 +253,5 @@ async def test_an_oversized_formula_is_refused_at_the_transport(running_server: 
     """
     async with _session(running_server) as session:
         result = await session.call_tool("oxygen_balance_screen", {"molecular_formula": "C" * 5000})
-        assert result.isError is True
+        assert result.is_error is True
         assert "at most" in str(result.content)

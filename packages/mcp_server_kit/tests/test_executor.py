@@ -17,11 +17,12 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit import executor
 from mcp_server_kit.app import connector_app
 from mcp_server_kit.executor import cpu_allowance, install_default_executor, thread_pool_size
@@ -166,8 +167,8 @@ def _serving(app: Callable[..., Any]) -> Iterator[str]:
 async def _session(base: str) -> AsyncIterator[ClientSession]:
     """An initialised MCP session against the running server, carrying the bearer token."""
     async with (
-        httpx.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as client,
-        streamable_http_client(f"{base}/mcp", http_client=client) as (rx, tx, _),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as client,
+        streamable_http_client(f"{base}/mcp", http_client=client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -184,7 +185,7 @@ async def test_a_served_tool_body_offloads_into_the_sized_pool(
     """
     monkeypatch.setenv(TOKEN_ENV, TOKEN)
     monkeypatch.setenv("MCP_THREAD_POOL_SIZE", "3")
-    server = FastMCP("pooled")
+    server = MCPServer("pooled")
 
     @server.tool()
     async def which_thread() -> str:

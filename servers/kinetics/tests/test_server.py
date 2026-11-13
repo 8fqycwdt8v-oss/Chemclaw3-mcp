@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from chemclaw_mcp_kinetics.engine import selftest
@@ -152,8 +153,8 @@ async def test_the_bearer_credential_is_enforced_on_the_mounted_mcp_surface(
 async def _session(base: str) -> AsyncIterator[ClientSession]:
     """An initialised MCP session against the running server, carrying the bearer token."""
     async with (
-        httpx.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -179,10 +180,10 @@ async def test_a_real_mcp_session_lists_and_calls_a_tool(running_server: str) ->
                 "activation_energy_kj_per_mol": 52.9,
             },
         )
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["rate_ratio"] == pytest.approx(2.0, abs=0.01)
-        assert result.structuredContent["basis"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["rate_ratio"] == pytest.approx(2.0, abs=0.01)
+        assert result.structured_content["basis"]
 
         assert_manifest_matches(MANIFEST, listed.tools)
 
@@ -200,8 +201,8 @@ async def test_the_plug_flow_advantage_reaches_the_model_over_the_wire(
                 "residence_time_seconds": 90.0,
             },
         )
-        assert result.isError is False
-        body = result.structuredContent
+        assert result.is_error is False
+        body = result.structured_content
         assert body is not None
         assert body["plug_flow_conversion"] > body["stirred_tank_conversion"]
         assert body["plug_flow_advantage"] > 1.0
@@ -224,14 +225,14 @@ async def test_a_bad_input_reaches_the_agent_as_a_usable_message(running_server:
                 "upper_rate_constant": 1.0e-3,
             },
         )
-        assert falling.isError is True
+        assert falling.is_error is True
         assert "rate that falls" in str(falling.content)
 
         percentage = await session.call_tool(
             "batch_time_to_reach",
             {"rate_constant": 0.01, "initial_concentration": 1.0, "conversion": 90.0, "order": 1.0},
         )
-        assert percentage.isError is True
+        assert percentage.is_error is True
 
 
 async def test_the_accumulation_profile_is_bounded_on_the_wire(running_server: str) -> None:
@@ -252,8 +253,8 @@ async def test_the_accumulation_profile_is_bounded_on_the_wire(running_server: s
                 "dosed_volume": 8.0,
             },
         )
-        assert result.isError is False
-        body = result.structuredContent
+        assert result.is_error is False
+        body = result.structured_content
         assert body is not None
         assert len(body["profile"]) <= 25
         assert body["profile"][-1]["time_seconds"] == pytest.approx(7200.0)
@@ -285,8 +286,8 @@ async def test_a_stiff_dose_is_answered_on_the_wire_with_its_method_and_caveat(
                 "dosed_volume": 8.0,
             },
         )
-        assert result.isError is False, result.content
-        body = result.structuredContent
+        assert result.is_error is False, result.content
+        body = result.structured_content
         assert body is not None
         assert body["method"] == "sdirk3-l-stable"
         assert body["peak_accumulation_fraction"] == pytest.approx(8.0545086724e-06, rel=1e-6)

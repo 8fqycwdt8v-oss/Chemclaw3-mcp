@@ -19,7 +19,7 @@ from typing import Any
 
 import httpx
 import pytest
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit.app import connector_app
 from mcp_server_kit.metrics import SESSIONS_REFUSED
 from mcp_server_kit.sessions import (
@@ -62,9 +62,9 @@ COST_PROBE_SESSIONS = 400
 COST_PROBE_WARMUP = 600
 
 
-def _probe_server(name: str) -> FastMCP:
+def _probe_server(name: str) -> MCPServer:
     """A server with one instant tool — nothing here is about what a tool does."""
-    server = FastMCP(name)
+    server = MCPServer(name)
 
     @server.tool()
     def echo(text: str) -> str:
@@ -83,8 +83,8 @@ def token(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def full_pod(
     monkeypatch: pytest.MonkeyPatch, token: None, serving: Callable[..., Any]
-) -> Iterator[tuple[str, FastMCP]]:
-    """A server at `PROBE_CEILING`, saturated, with its own `FastMCP` for counting.
+) -> Iterator[tuple[str, MCPServer]]:
+    """A server at `PROBE_CEILING`, saturated, with its own `MCPServer` for counting.
 
     The ceiling is read when `connector_app` builds the app, so the variable is set before that.
     """
@@ -254,7 +254,7 @@ def test_a_full_pod_refuses_the_next_handshakes_promptly_and_counts_every_one(
 
 
 def test_the_refusal_says_which_bound_it_hit_and_that_it_is_worth_retrying(
-    full_pod: tuple[str, FastMCP],
+    full_pod: tuple[str, MCPServer],
 ) -> None:
     """503 plus `Retry-After`, and a body that is not upstream's "session not found".
 
@@ -272,7 +272,7 @@ def test_the_refusal_says_which_bound_it_hit_and_that_it_is_worth_retrying(
 
 
 def test_a_full_pod_still_serves_the_sessions_it_already_has(
-    full_pod: tuple[str, FastMCP],
+    full_pod: tuple[str, MCPServer],
 ) -> None:
     """The bound is on new sessions; an established one keeps working while the pod is full.
 
@@ -297,12 +297,12 @@ def test_a_full_pod_still_serves_the_sessions_it_already_has(
     assert answered.status_code == 200, answered.text
 
 
-def _server_ids(server: FastMCP) -> list[str]:
+def _server_ids(server: MCPServer) -> list[str]:
     """The session ids this server is holding, read off the manager's own map."""
     return list(server.session_manager._server_instances)
 
 
-def test_a_session_that_says_goodbye_frees_its_slot(full_pod: tuple[str, FastMCP]) -> None:
+def test_a_session_that_says_goodbye_frees_its_slot(full_pod: tuple[str, MCPServer]) -> None:
     """A session that says goodbye frees its slot, through the ceiling's sweep.
 
     Upstream's cleanup skips a terminated transport, so without `_drop_terminated_sessions` before
@@ -508,7 +508,7 @@ def test_a_simultaneous_burst_against_an_empty_pod_cannot_admit_past_the_ceiling
 
 
 def test_the_refusals_status_and_retry_interval_are_what_a_client_is_told(
-    full_pod: tuple[str, FastMCP],
+    full_pod: tuple[str, MCPServer],
 ) -> None:
     """The refusal's status and `Retry-After` are pinned as literals, not their own constants.
 
@@ -525,7 +525,7 @@ def test_the_refusals_status_and_retry_interval_are_what_a_client_is_told(
 
 
 def test_a_pod_that_is_refusing_says_so_once_an_interval_and_not_once_a_refusal(
-    full_pod: tuple[str, FastMCP], caplog: pytest.LogCaptureFixture
+    full_pod: tuple[str, MCPServer], caplog: pytest.LogCaptureFixture
 ) -> None:
     """A refusing pod logs once per interval with a count, not once per refusal.
 

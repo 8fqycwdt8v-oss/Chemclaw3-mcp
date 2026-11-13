@@ -29,7 +29,7 @@ from typing import Any, ClassVar
 import httpx
 import pytest
 from chemclaw_contracts.rpc import RpcError, WireRequest
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import PARSE_ERROR
 from mcp_server_kit import finite
 from mcp_server_kit.app import connector_app
@@ -81,9 +81,9 @@ class BatchRequest(WireRequest):
     items: list[Item]
 
 
-def _probe_server() -> FastMCP:
+def _probe_server() -> MCPServer:
     """Two tools: one flat argument, one batch of models."""
-    server = FastMCP("hostile-probe")
+    server = MCPServer("hostile-probe")
 
     @server.tool()
     def echo(text: str) -> dict[str, str]:

@@ -1,6 +1,6 @@
 """The fleet's own log configuration: format, level, redaction and the caller's identifiers.
 
-Without it, the only configuration is `FastMCP.__init__`'s `basicConfig` with a bare
+Without it, the only configuration is `MCPServer.__init__`'s `basicConfig` with a bare
 `"%(message)s"` — no timestamp, no level, no redaction. The JSON record shape matches Chemclaw3's
 (`chemclaw.core.logging.JsonFormatter`) so both halves of the system are one log stream.
 

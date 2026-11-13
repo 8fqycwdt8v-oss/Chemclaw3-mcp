@@ -15,13 +15,13 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, Field
 
 from chemclaw_mcp_thermalsafety.engine import oxygen_balance as ob
 from chemclaw_mcp_thermalsafety.engine import runaway, semenov
 
-server = FastMCP("thermalsafety")
+server = MCPServer("thermalsafety")
 
 #: The longest formula `oxygen_balance_screen` will parse: room for a written-out repeat unit, while
 #: refusing a payload.
