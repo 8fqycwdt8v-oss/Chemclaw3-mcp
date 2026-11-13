@@ -48,7 +48,7 @@ attachment's bytes (or a handle this server resolves) into the call. Queued in `
 `scripts/evaluate.py`: 30 drugs and process intermediates (aspirin to atorvastatin, a Boc-proline,
 a pinacol boronate, NDMA), each drawn by RDKit in three styles — clean 512 px; small (260 px), noisy
 and JPEG-compressed; 700 x 500 with heavy bonds and CIP labels — 90 images, read by DECIMER 2.8.1 on
-TensorFlow 2.20, CPU, Apple M-series:
+TensorFlow 2.21 (the same counts as on 2.20), CPU, Apple M-series:
 
 | | clean | small, noisy | stereo labels | all |
 | --- | --- | --- | --- | --- |
@@ -75,7 +75,7 @@ a reading took 2.9-4.4 s. Hence the pod's 5 Gi request and 6 Gi limit; at 4 Gi i
 
 | | |
 | --- | --- |
-| Library | `decimer==2.8.1` (MIT), `tensorflow` 2.20 CPU, the server's `model` extra |
+| Library | `decimer==2.8.1` (MIT), `tensorflow` 2.21 CPU, the server's `model` extra |
 | Weights | two TensorFlow SavedModels from Zenodo — printed structures (record 8300489, `models.zip`) and hand-drawn (record 10781330); each archive's SHA-256 is pinned in `scripts/fetch_models.py` |
 | Where | `$PYSTOW_HOME/DECIMER-V2/` = `/opt/models/DECIMER-V2/` in the image, read-only |
 | Refresh | change the URLs and checksums in `scripts/fetch_models.py` together with the `decimer` pin and `MODEL_RELEASES` in `engine/backend.py`, rebuild, and rerun `scripts/evaluate.py` |
