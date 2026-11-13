@@ -4,9 +4,10 @@ version = "0.1.0"
 description = "MCP server: forward reaction and reaction-condition prediction by open-source model ensemble."
 requires-python = ">=3.11"
 # The core install carries the gateway and RDKit and nothing else. Every predictor's heavy
-# dependency closure is an extra, because they do not co-install: `molecular_transformer` and
-# `reagents_mt` pin legacy PyTorch through OpenNMT-py and cannot share an environment with
-# `reaction_t5`. A predictor whose extra is absent reports itself unavailable with the reason.
+# dependency closure is an extra, so an image carries only what it serves: `molecular_transformer` and
+# `reagents_mt` run OpenNMT-py 3 on the workspace's torch (the lock overrides its `torch<2.3` cap, see
+# `docs/decisions/D-2026-11-13-opennmt-py-3-runs-on-the-locked-torch.md`). A predictor whose extra is
+# absent reports itself unavailable with the reason.
 dependencies = [
     "mcp-server-kit",
     "pydantic-settings>=2.4",
@@ -24,8 +25,8 @@ t5chem = ["sentencepiece>=0.2", "t5chem>=0.1.0", "torch>=2.1", "transformers>=4.
 chemformer = ["torch>=2.1", "transformers>=4.40"]
 megan = ["torch>=2.1"]
 graphrxn = ["torch>=2.1"]
-molecular_transformer = ["OpenNMT-py>=2.2,<3"]
-reagents_mt = ["OpenNMT-py>=2.2,<3"]
+molecular_transformer = ["OpenNMT-py>=3.5,<4"]
+reagents_mt = ["OpenNMT-py>=3.5,<4"]
 parrot = ["torch>=2.1", "transformers>=4.40"]
 two_stage_dnn = ["scikit-learn>=1.4", "torch>=2.1"]
 askcos_condition = []
