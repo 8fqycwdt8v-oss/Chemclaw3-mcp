@@ -70,18 +70,18 @@ def test_the_revision_reaches_the_handshake_and_the_probe() -> None:
     """The revision an image supplies is the one a client handshake and the probe see.
 
     A claim about `connector_app`, so checked once here. It reaches through the private
-    `FastMCP._mcp_server` deliberately (`FastMCP` takes no `version`), so an upstream rename fails
-    this rather than silently reporting the SDK's own version.
+    `MCPServer._lowlevel_server` deliberately (the servers pass no `version`), so an upstream rename
+    fails this rather than silently reporting the SDK's own version.
     """
     from fastapi.testclient import TestClient
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from mcp_server_kit.app import connector_app
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("MCP_SERVER_REVISION", "abc1234")
-        served = FastMCP("probe")
+        served = MCPServer("probe")
         app = connector_app(served, name="probe")
-        options = served._mcp_server.create_initialization_options()
+        options = served._lowlevel_server.create_initialization_options()
         with TestClient(app) as client:
             probed = client.get("/healthz").json()
 
@@ -96,9 +96,9 @@ def test_the_revision_reaches_the_handshake_and_the_probe() -> None:
 
     with pytest.MonkeyPatch.context() as patch:
         patch.delenv("MCP_SERVER_REVISION", raising=False)
-        bare = FastMCP("probe")
+        bare = MCPServer("probe")
         connector_app(bare, name="probe")
-        assert bare._mcp_server.create_initialization_options().server_version == "unknown", (
+        assert bare._lowlevel_server.create_initialization_options().server_version == "unknown", (
             "an unstamped build must say so rather than report the MCP SDK's version, which is a "
             "true fact about the wrong thing"
         )

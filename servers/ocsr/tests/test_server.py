@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import httpx2
 import numpy as np
 import pytest
 import uvicorn
@@ -102,8 +103,8 @@ async def test_the_bearer_credential_is_enforced_on_the_mounted_mcp_surface(
 async def _session(base: str) -> AsyncIterator[ClientSession]:
     """An initialised MCP session against the running server, carrying the bearer token."""
     async with (
-        httpx.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -120,11 +121,11 @@ async def test_a_real_mcp_session_lists_and_reads_an_image(
         assert_manifest_matches(MANIFEST, listed.tools)
 
         result = await session.call_tool("structure_from_image", {"image_base64": png_base64()})
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["formula"] == "C9H8O4"
-        assert result.structuredContent["needs_review"] is False
-        assert "not an identification" in result.structuredContent["caveat"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["formula"] == "C9H8O4"
+        assert result.structured_content["needs_review"] is False
+        assert "not an identification" in result.structured_content["caveat"]
 
 
 async def test_the_largest_accepted_image_fits_the_request_cap(running_server: str) -> None:
@@ -140,12 +141,12 @@ async def test_the_largest_accepted_image_fits_the_request_cap(running_server: s
     assert 0.95 * MAX_ENCODED_CHARACTERS < len(image) <= MAX_ENCODED_CHARACTERS
     async with _session(running_server) as session:
         result = await session.call_tool("structure_from_image", {"image_base64": image})
-        assert result.isError is False
+        assert result.is_error is False
 
 
 async def test_a_refused_image_reaches_the_agent_as_a_usable_message(running_server: str) -> None:
     """A `ValueError` passes through `connector_app`; anything else would be an opaque error id."""
     async with _session(running_server) as session:
         result = await session.call_tool("structure_from_image", {"image_base64": "%%%"})
-        assert result.isError is True
+        assert result.is_error is True
         assert "not valid base64" in str(result.content)

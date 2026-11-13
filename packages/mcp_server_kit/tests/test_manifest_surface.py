@@ -19,11 +19,12 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import Tool
 from mcp_server_kit.app import connector_app
 from mcp_server_kit.testing import SURFACE_UPDATE_ENV, assert_manifest_matches, tool_surface
@@ -47,9 +48,9 @@ endpoint:
 """
 
 
-def _probe_server() -> FastMCP:
+def _probe_server() -> MCPServer:
     """One tool whose three arguments cover the shapes a schema takes: required, default, union."""
-    server = FastMCP("surface-probe")
+    server = MCPServer("surface-probe")
 
     @server.tool()
     def render(smiles: str, width: int = 300, label: str | None = None) -> str:
@@ -59,9 +60,9 @@ def _probe_server() -> FastMCP:
     return server
 
 
-def _renamed_probe_server() -> FastMCP:
+def _renamed_probe_server() -> MCPServer:
     """The same tool with one argument renamed — the failure this whole file exists to catch."""
-    server = FastMCP("surface-probe")
+    server = MCPServer("surface-probe")
 
     @server.tool()
     def render(structure: str, width: int = 300, label: str | None = None) -> str:
@@ -79,7 +80,7 @@ def _free_port() -> int:
 
 
 @contextmanager
-def _serving(server: FastMCP, *, name: str) -> Iterator[str]:
+def _serving(server: MCPServer, *, name: str) -> Iterator[str]:
     """Run one capability under uvicorn on loopback for the duration of one test."""
     app = connector_app(server, name=name)
     port = _free_port()
@@ -109,18 +110,18 @@ def _serving(server: FastMCP, *, name: str) -> Iterator[str]:
 async def _session(base: str) -> AsyncIterator[ClientSession]:
     """An initialised MCP session against the running server."""
     async with (
-        httpx.AsyncClient() as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient() as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
         yield session
 
 
-async def _served(server: FastMCP, *, name: str) -> list[Tool]:
+async def _served(server: MCPServer, *, name: str) -> list[Tool]:
     """What a caller is actually advertised, over a real socket and a real handshake.
 
-    Read from the transport rather than the `FastMCP` object: verify against a running server.
+    Read from the transport rather than the `MCPServer` object: verify against a running server.
     """
     with _serving(server, name=name) as base:
         async with _session(base) as session:

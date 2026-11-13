@@ -23,7 +23,7 @@ import httpx
 import pytest
 from chemclaw_contracts.rpc import RpcError, WireRequest, rpc_path
 from fastapi.testclient import TestClient
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit import current_caller
 from mcp_server_kit.app import connector_app
 from mcp_server_kit.limits import Admission, TimeBudgetExceeded
@@ -112,9 +112,9 @@ MODELS: dict[str, type[WireRequest]] = {
 }
 
 
-def _probe_server() -> FastMCP:
-    """A FastMCP whose tools succeed, refuse, fault, fill the pod and dial out."""
-    server = FastMCP("rpc-probe")
+def _probe_server() -> MCPServer:
+    """A MCPServer whose tools succeed, refuse, fault, fill the pod and dial out."""
+    server = MCPServer("rpc-probe")
 
     @server.tool()
     def echo(text: str, scale: float | None = None) -> dict[str, str]:

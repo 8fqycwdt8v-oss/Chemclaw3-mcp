@@ -88,8 +88,8 @@ def test_a_saturation_refusal_is_typed_and_marked_rather_than_worded() -> None:
     """Saturation and a bad molecule must be separable by something other than reading English.
 
     The type (`AtCapacityError`) is for this repository and the marker is for the wire, at the head
-    of the message because FastMCP prefixes it. It must be a `ValueError`, the family the sanitiser
-    passes through as caller-safe.
+    of the message because MCPServer prefixes it. It must be a `ValueError`, the family the
+    sanitiser passes through as caller-safe.
     """
     gate = Admission(1)
     gate.acquire("a search_conformer_ensemble")

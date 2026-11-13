@@ -24,7 +24,7 @@ from collections.abc import Iterable
 from typing import Any
 
 import anyio
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.server.streamable_http import MCP_SESSION_ID_HEADER
 from mcp.types import ErrorData, JSONRPCError
 from starlette.responses import Response
@@ -142,7 +142,7 @@ def session_unused_timeout(idle: float) -> float:
     return idle if seconds <= 0 else min(seconds, idle)
 
 
-def _drop_terminated_sessions(server: FastMCP) -> None:
+def _drop_terminated_sessions(server: MCPServer) -> None:
     """Reclaim sessions a polite `DELETE` terminated, which upstream's own cleanup will not.
 
     Upstream removes a session only if it is *not* `is_terminated`, and `terminate()` sets that flag
@@ -161,13 +161,13 @@ def _drop_terminated_sessions(server: FastMCP) -> None:
         instances.pop(session_id, None)
 
 
-def _reclaim_after_every_request(server: FastMCP) -> None:
+def _reclaim_after_every_request(server: MCPServer) -> None:
     """Sweep terminated sessions once per request, on the manager's own ASGI entry.
 
     Every request passes here, so the request that terminates a session also reclaims it.
     """
     manager = server.session_manager
-    wrapped = manager.handle_request
+    wrapped = manager.asgi_app
 
     async def handle_request(*args: Any, **kwargs: Any) -> Any:
         try:
@@ -175,10 +175,10 @@ def _reclaim_after_every_request(server: FastMCP) -> None:
         finally:
             _drop_terminated_sessions(server)
 
-    manager.handle_request = handle_request  # type: ignore[method-assign]
+    manager.asgi_app = handle_request  # type: ignore[assignment]
 
 
-async def _discard_an_unusable_session(server: FastMCP, session_id: str) -> None:
+async def _discard_an_unusable_session(server: MCPServer, session_id: str) -> None:
     """Close a session upstream minted for a request it then refused.
 
     Upstream mints whenever the session-id header is absent, so a bare `DELETE`/`GET`, a sessionless
@@ -197,7 +197,7 @@ async def _discard_an_unusable_session(server: FastMCP, session_id: str) -> None
     instances.pop(session_id, None)
 
 
-def _settle_a_minted_session(server: FastMCP, *, unused: float | None) -> None:
+def _settle_a_minted_session(server: MCPServer, *, unused: float | None) -> None:
     """Give a just-minted session a short lease, and discard one that was minted by mistake.
 
     Decided from upstream's response: an error response's session is discarded; a served one starts
@@ -207,7 +207,7 @@ def _settle_a_minted_session(server: FastMCP, *, unused: float | None) -> None:
     after the handshake cannot have its hold overwritten.
     """
     manager = server.session_manager
-    wrapped = manager.handle_request
+    wrapped = manager.asgi_app
 
     async def handle_request(scope: Scope, receive: Receive, send: Send) -> None:
         if not _would_mint_a_session(scope):
@@ -230,10 +230,10 @@ def _settle_a_minted_session(server: FastMCP, *, unused: float | None) -> None:
             elif unused is not None:
                 _start_the_short_lease(server, session_id, unused=unused)
 
-    manager.handle_request = handle_request  # type: ignore[method-assign]
+    manager.asgi_app = handle_request  # type: ignore[assignment]
 
 
-def _mark_session_used(server: FastMCP, session_id: str | None) -> None:
+def _mark_session_used(server: MCPServer, session_id: str | None) -> None:
     """Record that a session has had a request of its own, so its lease is no longer the first."""
     if session_id is None:
         return
@@ -245,7 +245,7 @@ def _mark_session_used(server: FastMCP, session_id: str | None) -> None:
         setattr(transport, _USED, True)
 
 
-def _start_the_short_lease(server: FastMCP, session_id: str, *, unused: float) -> None:
+def _start_the_short_lease(server: MCPServer, session_id: str, *, unused: float) -> None:
     """Put the just-minted session on the unused lease, unless it is already in use."""
     try:
         transport = server.session_manager._server_instances.get(session_id)
@@ -319,7 +319,7 @@ async def _refuse(scope: Scope, receive: Receive, send: Send, *, ceiling: int) -
     await response(scope, receive, send)
 
 
-def apply_session_ceiling(server: FastMCP, *, name: str) -> int | None:
+def apply_session_ceiling(server: MCPServer, *, name: str) -> int | None:
     """Refuse a new session once `max_sessions()` of them are already open; return the ceiling.
 
     Installed on the session manager's ASGI entry (after `streamable_http_app()`), before upstream
@@ -342,7 +342,7 @@ def apply_session_ceiling(server: FastMCP, *, name: str) -> int | None:
         return None
     SESSIONS_CEILING.labels(name).set(ceiling)
     manager = server.session_manager
-    wrapped = manager.handle_request
+    wrapped = manager.asgi_app
     lock = threading.Lock()
     reserved = 0
     warned_at = -REFUSAL_LOG_INTERVAL_SECONDS
@@ -413,23 +413,21 @@ def apply_session_ceiling(server: FastMCP, *, name: str) -> int | None:
             hand_over()
             SESSIONS_LIVE.labels(name).set(len(manager._server_instances))
 
-    manager.handle_request = handle_request  # type: ignore[method-assign]
+    manager.asgi_app = handle_request  # type: ignore[assignment]
     return ceiling
 
 
-def apply_session_idle_timeout(server: FastMCP) -> float | None:
+def apply_session_idle_timeout(server: MCPServer) -> float | None:
     """Give `server`'s session manager this deployment's idle timeout, or none.
 
     Called after `streamable_http_app()` builds the manager; sets the attribute upstream reads when
     it mints a session rather than rebuilding, so upstream's other constructor arguments are
-    untouched. Stateless servers are skipped (upstream ignores the timeout there).
+    untouched. `connector_app` builds a stateful app, the only kind this fleet serves.
 
     Returns:
         The timeout applied, or `None` if reaping is off or the server is stateless. With reaping
         off the discard of mis-minted sessions is still installed.
     """
-    if server.settings.stateless_http:  # pragma: no cover - no stateless server in this fleet
-        return None
     timeout = session_idle_timeout()
     report_bound("MCP_SESSION_IDLE_TIMEOUT_SECONDS", timeout)
     server.session_manager.session_idle_timeout = timeout

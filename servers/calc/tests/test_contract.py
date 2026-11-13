@@ -16,7 +16,7 @@ from pydantic import BaseModel, ValidationError
 #: On the contract's `Structure` for answers; the server recomputes it, so no request carries it.
 REQUEST_IGNORES = ("structure_id",)
 
-#: The content address Chemclaw3's cache keys on. FastMCP leaves a computed field out of
+#: The content address Chemclaw3's cache keys on. MCPServer leaves a computed field out of
 #: `outputSchema`, so these answers are checked on a real call instead (below).
 UNLISTED = {"embed_structure": ("structure_id",), "combine_structures": ("structure_id",)}
 
@@ -55,7 +55,7 @@ def test_the_served_surface_is_the_contract() -> None:
 def test_a_renamed_argument_fails_the_check() -> None:
     """The check bites: the served schema with `smiles` renamed is not the contract."""
     served = _served()
-    schema = next(tool for tool in served if tool.name == "predict_pka").inputSchema
+    schema = next(tool for tool in served if tool.name == "predict_pka").input_schema
     renamed = {
         **schema,
         "properties": {"smile": schema["properties"]["smiles"]},
@@ -68,7 +68,7 @@ def test_a_renamed_argument_fails_the_check() -> None:
 def test_a_retyped_default_fails_the_check() -> None:
     """A changed default is a changed wire: callers that omit the argument get another answer."""
     served = _served()
-    schema = next(tool for tool in served if tool.name == "scan_point").inputSchema
+    schema = next(tool for tool in served if tool.name == "scan_point").input_schema
     properties = {**schema["properties"], "solvent": {**schema["properties"]["solvent"]}}
     properties["solvent"]["default"] = "water"
     with pytest.raises(AssertionError, match=r"scan_point input\.solvent"):
@@ -105,7 +105,7 @@ def test_a_dropped_answer_field_fails_the_check() -> None:
     drifted = []
     for tool in _served():
         if tool.name == "calculation_key":
-            schema = dict(tool.outputSchema or {})
+            schema = dict(tool.output_schema or {})
             schema["properties"] = {
                 k: v for k, v in schema["properties"].items() if k != "structure_id"
             }
@@ -116,7 +116,7 @@ def test_a_dropped_answer_field_fails_the_check() -> None:
 
 
 def test_the_unlisted_allowance_is_the_only_thing_hiding_the_structure_id() -> None:
-    """Without it the check demands `structure_id` in the served schema, which FastMCP omits."""
+    """Without it the check demands `structure_id` in the served schema, which MCPServer omits."""
     with pytest.raises(AssertionError, match=r"embed_structure output.*structure_id"):
         assert_wire_contract(
             _served(), CALC_REQUESTS, CALC_RESPONSES, ignore_in_requests=REQUEST_IGNORES

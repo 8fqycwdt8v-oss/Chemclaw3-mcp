@@ -11,7 +11,7 @@ import asyncio
 import json
 from typing import Any, ParamSpec, TypeVar
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit.limits import admission_gate, env_bound
 from pydantic import BaseModel, Field
 
@@ -23,7 +23,7 @@ from chemclaw_mcp_pyexec.engine.admission import (
 from chemclaw_mcp_pyexec.engine.limits import Limits, default_memory_bytes
 from chemclaw_mcp_pyexec.engine.runner import ALLOWED_IMPORTS
 
-server = FastMCP("pyexec")
+server = MCPServer("pyexec")
 
 # The pod's ceiling on concurrent runs and the divisor of its memory limit. A run is a
 # single-threaded child, so a slot is a core: the fleet chart sets `limits.cpu` to this and

@@ -15,8 +15,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from mcp.server.fastmcp import FastMCP
-from mcp.server.lowlevel.server import request_ctx
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit import validation
 from mcp_server_kit.app import connector_app
 from mcp_server_kit.refusal import MAX_REPORTED_ERRORS, validation_message
@@ -56,9 +55,9 @@ async def _record_loop_thread() -> None:
     LOOP_THREAD.append(threading.get_ident())
 
 
-def _probe_server() -> FastMCP:
+def _probe_server() -> MCPServer:
     """One tool taking the recording model."""
-    server = FastMCP("validation-probe")
+    server = MCPServer("validation-probe")
 
     @server.tool()
     def measure(probe: Probe) -> dict[str, int]:
@@ -88,8 +87,8 @@ async def test_a_small_call_is_validated_on_the_loop_and_a_large_one_off_it(
     async with mcp_session(running_server, token=TOKEN) as session:
         small_answer = await session.call_tool("measure", {"probe": {"text": "x"}})
         large_answer = await session.call_tool("measure", {"probe": {"text": large}})
-    assert small_answer.structuredContent == {"length": 1}
-    assert large_answer.structuredContent == {"length": len(large)}
+    assert small_answer.structured_content == {"length": 1}
+    assert large_answer.structured_content == {"length": len(large)}
     assert LOOP_THREAD, "on_start never ran"
     small_thread, large_thread = VALIDATED_ON
     assert small_thread == LOOP_THREAD[0], "a small call left the loop, which upstream does not do"
@@ -106,7 +105,7 @@ async def test_a_large_invalid_call_is_a_bounded_refusal_not_a_fault(
     async with mcp_session(running_server, token=TOKEN) as session:
         answer = await session.call_tool("measure", {"probe": {"txt": "x" * 70_000}})
     text = "".join(getattr(block, "text", "") for block in answer.content)
-    assert answer.isError is True
+    assert answer.is_error is True
     assert "1 validation error for measureArguments" in text
     assert "probe.text" in text
     assert "internal error" not in text, f"a validation failure was reported as a fault: {text}"
@@ -126,17 +125,15 @@ def test_a_request_that_declares_no_length_is_treated_as_large(
     headers: dict[str, str], large: bool
 ) -> None:
     """A chunked body says nothing about its size, so it is not trusted to be small."""
-    serving: Any = SimpleNamespace(request=SimpleNamespace(headers=headers))
-    token = request_ctx.set(serving)
-    try:
-        assert validation._carried_by_a_large_request() is large
-    finally:
-        request_ctx.reset(token)
+    context: Any = SimpleNamespace(
+        request_context=SimpleNamespace(request=SimpleNamespace(headers=headers))
+    )
+    assert validation._carried_by_a_large_request(context) is large
 
 
 def test_outside_an_mcp_request_validation_stays_inline() -> None:
     """A direct call, or `/rpc` (whose route validated its body itself), carries no MCP request."""
-    assert validation._carried_by_a_large_request() is False
+    assert validation._carried_by_a_large_request(None) is False
 
 
 class _Batch(BaseModel):

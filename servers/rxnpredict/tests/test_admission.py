@@ -337,11 +337,11 @@ def test_the_shipped_gate_enforces_the_shipped_default() -> None:
 def test_a_gated_tool_still_advertises_its_real_signature() -> None:
     """`functools.wraps` is load-bearing: without it the tool's schema is `(*args, **kwargs)`.
 
-    FastMCP builds the input schema from `inspect.signature`, which follows `__wrapped__`.
+    MCPServer builds the input schema from `inspect.signature`, which follows `__wrapped__`.
     """
     schema = asyncio.run(tools.server.list_tools())
     predicted = next(tool for tool in schema if tool.name == "predict_forward_reaction")
-    assert set(predicted.inputSchema["properties"]) == {"reactants", "top_k", "models"}
+    assert set(predicted.input_schema["properties"]) == {"reactants", "top_k", "models"}
 
 
 class _RecordingAdmission(Admission):
@@ -379,7 +379,7 @@ async def test_the_charge_does_not_follow_the_callers_models_argument(
     gate = _RecordingAdmission(ensemble * 4)
     monkeypatch.setattr(tools, "_admission", gate)
 
-    # By keyword first (how FastMCP invokes the tool in service) and positionally second, so a
+    # By keyword first (how MCPServer invokes the tool in service) and positionally second, so a
     # charge reading the narrowing off either calling convention is caught.
     await tools.predict_forward_reaction(reactants=REACTANTS, top_k=1, models=one)
     await tools.predict_forward_reaction(REACTANTS, 1, one)

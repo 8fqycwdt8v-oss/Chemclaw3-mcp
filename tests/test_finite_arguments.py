@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp_server_kit.finite import NON_FINITE_REFUSAL, NonFiniteLiteralRefusal
 from pydantic import ValidationError
 

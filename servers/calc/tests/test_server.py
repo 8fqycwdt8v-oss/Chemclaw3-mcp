@@ -17,6 +17,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from chemclaw_contracts.calc import (
@@ -131,10 +132,10 @@ async def _session(base: str) -> AsyncIterator[ClientSession]:
     as dropped and reconnects, so a long CREST search would hang rather than fail.
     """
     async with (
-        httpx.AsyncClient(
+        httpx2.AsyncClient(
             headers={"Authorization": f"Bearer {TOKEN}"}, timeout=httpx.Timeout(300.0)
         ) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -149,9 +150,9 @@ async def test_a_real_mcp_session_lists_and_calls_a_tool(running_server: str) ->
         assert "compute_xtb_energy" in names
 
         result = await session.call_tool("compute_xtb_energy", {"smiles": "CCO"})
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["total_energy_hartree"] < 0
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["total_energy_hartree"] < 0
 
         # Checked against the running server, with `Tool` objects rather than names, so a renamed or
         # retyped argument fails against `tool-surface.json`.
@@ -174,9 +175,9 @@ async def test_the_version_and_the_key_survive_the_wire(running_server: str) -> 
             ("optimize_geometry", {"smiles": "O"}),
         ):
             result = await session.call_tool(tool, arguments)
-            assert result.isError is False, f"{tool}: {result.content}"
-            assert result.structuredContent is not None
-            payload = result.structuredContent
+            assert result.is_error is False, f"{tool}: {result.content}"
+            assert result.structured_content is not None
+            payload = result.structured_content
             assert payload["calc_version"], f"{tool} arrived with no calc_version"
             assert payload["calc_key"].startswith(f"{payload['calc_key'].split('@')[0]}@"), tool
             assert payload["calc_version"] in payload["calc_key"], (
@@ -196,17 +197,19 @@ async def test_the_cache_probe_round_trips_and_matches_the_compute_it_precedes(
         probe = await session.call_tool(
             "calculation_key", {"tool": "predict_solubility", "arguments": {"smiles": "CCO"}}
         )
-        assert probe.isError is False, probe.content
-        assert probe.structuredContent is not None
-        key = probe.structuredContent["key"]
+        assert probe.is_error is False, probe.content
+        assert probe.structured_content is not None
+        key = probe.structured_content["key"]
         assert set(key) == {"calc_type", "calc_version", "input_hash", "params_hash"}
         assert key["calc_type"] == "solubility"
 
         computed = await session.call_tool("predict_solubility", {"smiles": "CCO"})
-        assert computed.isError is False
-        assert computed.structuredContent is not None
-        assert computed.structuredContent["calc_key"] == probe.structuredContent["calc_key"]
-        assert computed.structuredContent["calc_version"] == probe.structuredContent["calc_version"]
+        assert computed.is_error is False
+        assert computed.structured_content is not None
+        assert computed.structured_content["calc_key"] == probe.structured_content["calc_key"]
+        assert (
+            computed.structured_content["calc_version"] == probe.structured_content["calc_version"]
+        )
 
 
 async def test_the_probe_refuses_a_mistyped_argument_rather_than_keying_something_else(
@@ -222,7 +225,7 @@ async def test_the_probe_refuses_a_mistyped_argument_rather_than_keying_somethin
             "calculation_key",
             {"tool": "optimize_geometry", "arguments": {"smiles": "CCO", "solvant": "water"}},
         )
-        assert result.isError is True
+        assert result.is_error is True
         assert "does not take 'solvant'" in str(result.content)
 
 
@@ -239,23 +242,23 @@ async def test_the_primitive_chain_composes_over_the_wire(running_server: str) -
 
     async with _session(running_server) as session:
         embedded = await session.call_tool("embed_structure", {"smiles": "O"})
-        assert embedded.isError is False, embedded.content
-        assert embedded.structuredContent is not None
-        structure = embedded.structuredContent
+        assert embedded.is_error is False, embedded.content
+        assert embedded.structured_content is not None
+        structure = embedded.structured_content
         assert structure["structure_id"].startswith("st_")
 
         relaxed = await session.call_tool("relax_structure", {"structure": structure})
-        assert relaxed.isError is False, relaxed.content
-        assert relaxed.structuredContent is not None
-        minimum = relaxed.structuredContent["structure"]
+        assert relaxed.is_error is False, relaxed.content
+        assert relaxed.structured_content is not None
+        minimum = relaxed.structured_content["structure"]
         # The optimised geometry carries the key of the calculation that produced it, so lineage
         # survives the hop rather than having to be reattached by the caller.
-        assert minimum["origin"] == relaxed.structuredContent["calc_key"]
+        assert minimum["origin"] == relaxed.structured_content["calc_key"]
 
         hessian = await session.call_tool("compute_hessian", {"structure": minimum})
-        assert hessian.isError is False, hessian.content
-        assert hessian.structuredContent is not None
-        payload = hessian.structuredContent
+        assert hessian.is_error is False, hessian.content
+        assert hessian.structured_content is not None
+        payload = hessian.structured_content
         matrix = np.load(io.BytesIO(base64.b64decode(payload["hessian_npy"])), allow_pickle=False)
         assert matrix.shape == (9, 9)
         assert np.allclose(matrix, matrix.T)
@@ -276,16 +279,16 @@ async def test_a_crest_primitive_answers_or_refuses_by_name_across_the_wire(
         # Water, for the reason `test_calc_version.py` gives: one conformer and seconds of
         # sampling, so the *contract* is checked without a metadynamics run inside a unit suite.
         embedded = await session.call_tool("embed_structure", {"smiles": "O"})
-        assert embedded.structuredContent is not None
+        assert embedded.structured_content is not None
         result = await session.call_tool(
-            "search_conformer_ensemble", {"structure": embedded.structuredContent}
+            "search_conformer_ensemble", {"structure": embedded.structured_content}
         )
         if crest_cli.is_available():
-            assert result.isError is False
-            assert result.structuredContent is not None
-            assert result.structuredContent["members"]
+            assert result.is_error is False
+            assert result.structured_content is not None
+            assert result.structured_content["members"]
             return
-        assert result.isError is True
+        assert result.is_error is True
         assert "crest" in str(result.content)
 
 
@@ -297,7 +300,7 @@ async def test_a_domain_refusal_reaches_the_agent_as_a_usable_message(running_se
     """
     async with _session(running_server) as session:
         result = await session.call_tool("predict_pka", {"smiles": "C1CCNCC1"})
-        assert result.isError is True
+        assert result.is_error is True
         assert "Spearman -0.17" in str(result.content)
 
 
@@ -311,7 +314,7 @@ async def test_an_unparameterised_solvent_is_refused_by_name(running_server: str
             "compute_electronic_properties",
             {"smiles": "CCO", "solvent": "2-methyltetrahydrofuran"},
         )
-        assert result.isError is True
+        assert result.is_error is True
         assert "tetrahydrofuran" in str(result.content)
 
 
@@ -328,7 +331,7 @@ async def test_a_full_pod_refuses_with_a_marker_the_caller_can_classify(
     tools._admission.acquire("a calculation the test is pretending to run")
     async with _session(running_server) as session:
         result = await session.call_tool("predict_solubility", {"smiles": "CCO"})
-    assert result.isError is True
+    assert result.is_error is True
     content = str(result.content)
     assert "[calc-at-capacity]" in content
     # And the human half is still there: a marker that replaced the message would leave the model
@@ -436,7 +439,7 @@ async def test_a_domain_refusal_does_not_carry_the_capacity_marker(running_serve
     """
     async with _session(running_server) as session:
         result = await session.call_tool("predict_pka", {"smiles": "C1CCNCC1"})
-    assert result.isError is True
+    assert result.is_error is True
     assert "[calc-at-capacity]" not in str(result.content)
 
 
@@ -453,12 +456,12 @@ async def test_a_time_budget_stop_carries_a_marker_the_caller_can_classify(
 
     async with _session(running_server) as session:
         embedded = await session.call_tool("embed_structure", {"smiles": "CCO"})
-        assert embedded.isError is False, embedded.content
+        assert embedded.is_error is False, embedded.content
         monkeypatch.setattr(settings, "xtb_inline_timeout_seconds", 1e-9)
         result = await session.call_tool(
-            "relax_structure", {"structure": embedded.structuredContent}
+            "relax_structure", {"structure": embedded.structured_content}
         )
-    assert result.isError is True
+    assert result.is_error is True
     content = str(result.content)
     assert "Error executing tool relax_structure: [calc-time-budget] " in content
     assert "[calc-at-capacity]" not in content
@@ -469,5 +472,5 @@ async def test_a_domain_refusal_does_not_carry_the_time_budget_marker(running_se
     """The other direction: a marker on every refusal would excuse a bad molecule as a slow pod."""
     async with _session(running_server) as session:
         result = await session.call_tool("predict_pka", {"smiles": "C1CCNCC1"})
-    assert result.isError is True
+    assert result.is_error is True
     assert "[calc-time-budget]" not in str(result.content)

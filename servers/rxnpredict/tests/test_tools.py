@@ -213,7 +213,7 @@ async def test_top_k_is_bounded_on_the_tools_that_are_actually_served() -> None:
     It feeds beam search directly, so an unbounded value is an unbounded allocation a client timeout
     cannot stop, and a negative one would slice away the only prediction.
     """
-    schemas = {tool.name: tool.inputSchema for tool in await tools.server.list_tools()}
+    schemas = {tool.name: tool.input_schema for tool in await tools.server.list_tools()}
     for name in (
         "predict_forward_reaction",
         "predict_reaction_conditions",

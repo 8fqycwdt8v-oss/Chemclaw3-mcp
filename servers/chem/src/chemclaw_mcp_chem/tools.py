@@ -16,7 +16,7 @@ import asyncio
 import os
 from typing import Annotated, ParamSpec, TypeVar
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent
 from mcp_server_kit.limits import admission_gate, env_bound
 
@@ -53,7 +53,7 @@ from chemclaw_mcp_chem.engine.substitution import (
 )
 from chemclaw_mcp_chem.engine.torsions import Torsion, enumerate_torsion_candidates
 
-server = FastMCP("chem")
+server = MCPServer("chem")
 
 # The pod's ceiling on concurrent heavy calls, built at import (a test replaces the attribute).
 # `env_bound` refuses a bad value naming the variable. Written as a literal rather than `VARIABLE`
@@ -131,7 +131,7 @@ def _resolve_or_explain(name: str) -> ResolvedCompound | UnrecognisedCompound:
 def _as_tool_result(answer: ResolvedCompound | UnrecognisedCompound) -> CallToolResult:
     """Put an answer on the wire with the declared structured shape and a text the agent can read.
 
-    FastMCP turns `None` into no content at all, so a miss gets words in the text block. The
+    MCPServer turns `None` into no content at all, so a miss gets words in the text block. The
     structured half stays `null` for a miss, matching the output schema Chemclaw3 was given.
     """
     text = answer.model_dump_json(indent=2)

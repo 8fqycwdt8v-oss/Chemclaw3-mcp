@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from mcp import ClientSession
@@ -112,8 +113,8 @@ async def _session(base: str) -> AsyncIterator[ClientSession]:
     path rather than injected past it.
     """
     async with (
-        httpx.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -128,11 +129,11 @@ async def test_a_real_mcp_session_lists_and_calls_a_tool(running_server: str) ->
         assert "screen_hazards" in names
 
         result = await session.call_tool("screen_hazards", {"smiles": ["CCCN=[N+]=[N-]"]})
-        assert result.isError is False
-        assert result.structuredContent is not None
-        flags = result.structuredContent["flags"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        flags = result.structured_content["flags"]
         assert [flag["rule_id"] for flag in flags] == ["organic-azide"]
-        assert result.structuredContent["screened"] == ["CCCN=[N+]=[N-]"]
+        assert result.structured_content["screened"] == ["CCCN=[N+]=[N-]"]
 
         # The manifest is a claim about this surface; here is where the claim is checked against the
         # server that is actually running.
@@ -147,10 +148,10 @@ async def test_a_clean_screen_arrives_carrying_its_disclaimer(running_server: st
     """
     async with _session(running_server) as session:
         result = await session.call_tool("screen_hazards", {"smiles": ["CCO"]})
-        assert result.isError is False
-        assert result.structuredContent is not None
-        verdict = result.structuredContent["verdict"]
-        assert result.structuredContent["flags"] == []
+        assert result.is_error is False
+        assert result.structured_content is not None
+        verdict = result.structured_content["verdict"]
+        assert result.structured_content["flags"] == []
         assert "not a safety assessment" in verdict
 
 
@@ -162,9 +163,9 @@ async def test_a_clean_genotoxicity_screen_says_what_it_is_not(running_server: s
     """
     async with _session(running_server) as session:
         result = await session.call_tool("screen_genotoxic_alerts", {"smiles": ["CCO"]})
-        assert result.isError is False
-        assert result.structuredContent is not None
-        verdict = result.structuredContent["verdict"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        verdict = result.structured_content["verdict"]
         assert "not a negative mutagenicity prediction" in verdict
         assert "ICH M7" in verdict and "purge factor" in verdict
 
@@ -177,19 +178,19 @@ async def test_a_miss_comes_back_as_a_result_not_an_error(running_server: str) -
     """
     async with _session(running_server) as session:
         result = await session.call_tool("ich_impurity_limit", {"substance": "unobtainium"})
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["limit"] is None
-        assert "not that no limit exists" in result.structuredContent["verdict"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["limit"] is None
+        assert "not that no limit exists" in result.structured_content["verdict"]
 
 
 async def test_a_transcribed_limit_survives_the_wire_with_its_citation(running_server: str) -> None:
     """The nested result a chemist puts in a report, and the citation that lets them."""
     async with _session(running_server) as session:
         result = await session.call_tool("ich_impurity_limit", {"substance": "Pd"})
-        assert result.isError is False
-        assert result.structuredContent is not None
-        limit = result.structuredContent["limit"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        limit = result.structured_content["limit"]
         assert limit["substance"] == "Palladium (Pd)"
         assert ("oral PDE", 100.0, "µg/day") in {
             (entry["basis"], entry["value"], entry["unit"]) for entry in limit["limits"]
@@ -208,5 +209,5 @@ async def test_a_refused_structure_reaches_the_agent_as_a_usable_message(
     """
     async with _session(running_server) as session:
         result = await session.call_tool("screen_hazards", {"smiles": ["CCO CCCN=[N+]=[N-]"]})
-        assert result.isError is True
+        assert result.is_error is True
         assert "invalid SMILES" in str(result.content)

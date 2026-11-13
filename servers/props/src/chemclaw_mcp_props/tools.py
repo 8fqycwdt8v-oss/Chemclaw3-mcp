@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from pydantic import BaseModel, Field
 
 from chemclaw_mcp_props.engine import correlations, records, selection
 
-server = FastMCP("props")
+server = MCPServer("props")
 
 # How many solvents one `compare_solvent_properties` call may name: the size of the table. An
 # unbounded list held the event loop for seconds.
