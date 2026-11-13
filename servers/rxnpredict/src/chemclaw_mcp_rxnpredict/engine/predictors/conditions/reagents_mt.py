@@ -15,6 +15,7 @@ from ...schemas import ConditionsPrediction
 from .. import mark_unavailable, register_conditions
 from ..base import BaseConditionsPredictor
 from ..forward.molecular_transformer import _tokenize_smiles
+from ..onmt_inference import load_engine, translate
 
 logger = logging.getLogger(__name__)
 
@@ -43,41 +44,16 @@ class ReagentsMTConditions(BaseConditionsPredictor):
                 f"Reagents-MT checkpoint not found at {model_path}. "
                 "Download from the Academich/reagents repo release page."
             )
-        from onmt.opts import translate_opts
-        from onmt.translate.translator import build_translator
-        from onmt.utils.parse import ArgumentParser
-
-        parser = ArgumentParser()
-        translate_opts(parser)
-        opt = parser.parse_args(
-            [
-                "-model",
-                model_path,
-                "-src",
-                "/dev/stdin",
-                "-output",
-                "/dev/null",
-                "-batch_size",
-                "1",
-                "-max_length",
-                "256",
-                "-gpu",
-                "0" if settings.resolve_device().startswith("cuda") else "-1",
-            ]
+        self._translator = load_engine(
+            model_path, gpu="0" if settings.resolve_device().startswith("cuda") else "-1"
         )
-        ArgumentParser.validate_translate_opts(opt)
-        self._translator = build_translator(opt, report_score=False)
 
     def predict_sync(self, reactants: str, product: str, top_k: int) -> list[ConditionsPrediction]:
         # The reagents model is trained on "REACTANTS>>PRODUCTS" -> "REAGENTS" format
         src = f"{_tokenize_smiles(reactants)} >> {_tokenize_smiles(product)}"
-        scores_lists, predictions_lists = self._translator.translate(
-            src=[src.encode("utf-8")], batch_size=1, n_best=top_k
-        )
+        scores, predictions = translate(self._translator, src, top_k)
         preds: list[ConditionsPrediction] = []
-        for i, (raw, log_score) in enumerate(
-            zip(predictions_lists[0], scores_lists[0], strict=False)
-        ):
+        for i, (raw, log_score) in enumerate(zip(predictions, scores, strict=False)):
             tokens = raw.replace(" ", "").split(".")
             reagents = [t for t in tokens if t]
             score = (

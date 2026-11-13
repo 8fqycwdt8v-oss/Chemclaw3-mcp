@@ -126,6 +126,7 @@ index of what is in force.
 | [D-2026-10-23-rk4-steps-at-half-its-stability-limit](D-2026-10-23-rk4-steps-at-half-its-stability-limit.md) | RK4's step floor sits at half its stability limit, and the step ceiling stays where it was |
 | [D-2026-11-01-structure-pictures-are-read-by-decimer-and-cropped-by-the-caller](D-2026-11-01-structure-pictures-are-read-by-decimer-and-cropped-by-the-caller.md) | Structure pictures are read by DECIMER (recognition only, in the lock), and cropped by the caller |
 | [D-2026-11-13-a-library-s-version-cap-is-overridden-only-on-a-passing-measurement](D-2026-11-13-a-library-s-version-cap-is-overridden-only-on-a-passing-measurement.md) | A library's version cap is overridden only on a passing measurement (tensorflow 2.21 over decimer's cap) |
+| [D-2026-11-13-opennmt-py-3-runs-on-the-locked-torch](D-2026-11-13-opennmt-py-3-runs-on-the-locked-torch.md) | OpenNMT-py 3 runs on the locked torch, so its torch cap is overridden |
 | [D-2026-11-13-the-fleet-serves-on-mcp-2-and-chemclaw3-stays-a-1x-client](D-2026-11-13-the-fleet-serves-on-mcp-2-and-chemclaw3-stays-a-1x-client.md) | The fleet serves on mcp 2, and Chemclaw3 stays a 1.x client |
 
 [`Chemclaw3`]: https://github.com/8fqycwdt8v-oss/Chemclaw3
