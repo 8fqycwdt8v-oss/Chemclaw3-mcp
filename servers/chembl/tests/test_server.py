@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from mcp import ClientSession
@@ -103,8 +104,8 @@ async def test_the_bearer_credential_is_enforced_on_the_mounted_mcp_surface(
 async def _session(base: str) -> AsyncIterator[ClientSession]:
     """An initialised MCP session against the running server, carrying the bearer token."""
     async with (
-        httpx.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -122,17 +123,17 @@ async def test_a_real_mcp_session_lists_and_calls_both_tools(running_server: str
         assert_manifest_matches(MANIFEST, listed.tools)
 
         found = await session.call_tool("chembl_lookup_compound", {"identifier": "CHEMBL25"})
-        assert found.isError is False
-        assert found.structuredContent is not None
-        assert found.structuredContent["compounds"][0]["pref_name"] == "ASPIRIN"
+        assert found.is_error is False
+        assert found.structured_content is not None
+        assert found.structured_content["compounds"][0]["pref_name"] == "ASPIRIN"
 
         summary = await session.call_tool(
             "chembl_bioactivity_summary", {"identifier": "CHEMBL25", "limit": 3}
         )
-        assert summary.isError is False
-        assert summary.structuredContent is not None
-        assert summary.structuredContent["chembl_id"] == "CHEMBL25"
-        assert 0 < len(summary.structuredContent["rows"]) <= 3
+        assert summary.is_error is False
+        assert summary.structured_content is not None
+        assert summary.structured_content["chembl_id"] == "CHEMBL25"
+        assert 0 < len(summary.structured_content["rows"]) <= 3
 
 
 async def test_the_attribution_arrives_on_the_wire_as_a_structured_field(
@@ -145,8 +146,8 @@ async def test_the_attribution_arrives_on_the_wire_as_a_structured_field(
             ("chembl_bioactivity_summary", {"identifier": "aspirin"}),
         ):
             result = await session.call_tool(tool, arguments)
-            assert result.isError is False and result.structuredContent is not None
-            notice = result.structuredContent["attribution"]
+            assert result.is_error is False and result.structured_content is not None
+            notice = result.structured_content["attribution"]
             assert notice["licence"] == "CC BY-SA 3.0"
             assert notice["source"] == "ChEMBL release 37"
             assert "subset + aggregation" in notice["changes"]
@@ -159,10 +160,10 @@ async def test_a_miss_comes_back_as_a_result_not_an_error(running_server: str) -
         result = await session.call_tool(
             "chembl_lookup_compound", {"identifier": "CHEMBL999999999"}
         )
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["found"] is False
-        assert result.structuredContent["attribution"]["licence"] == "CC BY-SA 3.0"
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["found"] is False
+        assert result.structured_content["attribution"]["licence"] == "CC BY-SA 3.0"
 
 
 async def test_a_refused_structure_reaches_the_agent_as_a_usable_message(
@@ -173,5 +174,5 @@ async def test_a_refused_structure_reaches_the_agent_as_a_usable_message(
         result = await session.call_tool(
             "chembl_lookup_compound", {"identifier": "CCO junk", "kind": "smiles"}
         )
-        assert result.isError is True
+        assert result.is_error is True
         assert "invalid SMILES" in str(result.content)

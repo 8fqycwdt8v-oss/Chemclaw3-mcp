@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from chemclaw_mcp_chembl.engine.bioactivity import (
     DEFAULT_ROWS,
@@ -20,7 +20,7 @@ from chemclaw_mcp_chembl.engine.bioactivity import (
 )
 from chemclaw_mcp_chembl.engine.lookup import Kind, LookupResult, lookup
 
-server = FastMCP("chembl")
+server = MCPServer("chembl")
 
 
 @server.tool()

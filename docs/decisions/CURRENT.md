@@ -14,6 +14,7 @@ One line per record, grouped by area. The record itself is the [ledger](README.m
 - [The rebinding guard stays on and is told the Service name](D-2026-10-02-the-rebinding-guard-stays-on-and-is-told-the-service-name.md)
 - [A degradation that is not counted is a degradation nobody sees](D-2026-09-12-a-degradation-that-is-not-counted-is-a-degradation-nobody-sees.md)
 - [A degraded answer is counted once](D-2026-09-14-a-degraded-answer-is-counted-once.md)
+- [The fleet serves on mcp 2, and Chemclaw3 stays a 1.x client](D-2026-11-13-the-fleet-serves-on-mcp-2-and-chemclaw3-stays-a-1x-client.md)
 
 ## Authentication and the consumer contract
 

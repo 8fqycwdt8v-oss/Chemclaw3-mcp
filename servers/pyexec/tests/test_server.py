@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from chemclaw_mcp_pyexec import tools
@@ -114,8 +115,8 @@ async def test_the_bearer_credential_is_enforced_on_the_mounted_mcp_surface(
 async def _session(base: str) -> AsyncIterator[ClientSession]:
     """An initialised MCP session against the running server, carrying the bearer token."""
     async with (
-        httpx.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -133,11 +134,11 @@ async def test_a_real_mcp_session_lists_and_runs_an_analysis(running_server: str
             "run_python",
             {"code": "result = sum(data['xs'])", "data": {"xs": [1, 2, 3]}},
         )
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["ok"] is True
-        assert result.structuredContent["result"] == 6
-        assert "pyexec sandbox" in result.structuredContent["source"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["ok"] is True
+        assert result.structured_content["result"] == 6
+        assert "pyexec sandbox" in result.structured_content["source"]
 
         # The manifest is a claim about this surface; here is where it is checked against the
         # server that is actually running.
@@ -152,26 +153,26 @@ async def test_a_failing_program_returns_a_result_rather_than_an_error(running_s
     """
     async with _session(running_server) as session:
         result = await session.call_tool("run_python", {"code": "result = 1 / 0"})
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["ok"] is False
-        assert "ZeroDivisionError" in result.structuredContent["error"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["ok"] is False
+        assert "ZeroDivisionError" in result.structured_content["error"]
 
 
 async def test_the_sandbox_holds_over_the_wire(running_server: str) -> None:
     """The refusals are properties of the served tool, not only of the engine under a unit test."""
     async with _session(running_server) as session:
         result = await session.call_tool("run_python", {"code": "import os\nresult = os.getcwd()"})
-        assert result.structuredContent is not None
-        assert result.structuredContent["ok"] is False
-        assert "not available in the analysis sandbox" in result.structuredContent["error"]
+        assert result.structured_content is not None
+        assert result.structured_content["ok"] is False
+        assert "not available in the analysis sandbox" in result.structured_content["error"]
 
 
 def test_the_one_tool_is_admission_gated() -> None:
     """The admission gate is on the served callable, as its marker shows.
 
-    Applied under `@server.tool()` so FastMCP registers the guarded function; checked by marker, not
-    name, so a later tool added without a gate fails here.
+    Applied under `@server.tool()` so MCPServer registers the guarded function; checked by marker,
+    not name, so a later tool added without a gate fails here.
     """
     manager = tools.server._tool_manager
     served = manager.list_tools()

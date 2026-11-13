@@ -13,7 +13,7 @@ import asyncio
 import logging
 from typing import Annotated, Any, ParamSpec, TypeVar
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit import degradation
 from mcp_server_kit.limits import admission_gate, env_bound
 from pydantic import Field
@@ -49,7 +49,7 @@ from chemclaw_mcp_rxnpredict.engine.schemas import (
 
 logger = logging.getLogger(__name__)
 
-server = FastMCP("rxnpredict")
+server = MCPServer("rxnpredict")
 
 # The pod's ceiling on concurrent inference, built at import so the gate enforces the number it was
 # built from; a test replaces this attribute, not the variable. `env_bound` refuses `0`, which here

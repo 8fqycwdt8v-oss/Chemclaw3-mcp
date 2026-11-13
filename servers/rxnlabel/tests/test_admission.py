@@ -299,11 +299,11 @@ def test_the_shipped_gate_enforces_the_shipped_default() -> None:
 def test_a_gated_tool_still_advertises_its_real_signature() -> None:
     """`functools.wraps` is load-bearing: without it the tool's schema is `(*args, **kwargs)`.
 
-    FastMCP builds the input schema from `inspect.signature`, which follows `__wrapped__`.
+    MCPServer builds the input schema from `inspect.signature`, which follows `__wrapped__`.
     """
     schema = asyncio.run(tools.server.list_tools())
     batched = next(tool for tool in schema if tool.name == "represent_reactions")
-    assert set(batched.inputSchema["properties"]) == {"reactions"}
+    assert set(batched.input_schema["properties"]) == {"reactions"}
 
 
 def test_the_ceiling_is_the_pods_own_core_count(

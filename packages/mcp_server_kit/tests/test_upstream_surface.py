@@ -1,8 +1,10 @@
 """Every upstream shape this kit depends on, asserted in one place.
 
-A module global the kit rebinds, private attributes it reads, and upstream absences it
-compensates for. Each assertion names the first-party module that breaks if it fails, and absence
-pins turn red when upstream fixes something, so a workaround cannot outlive its reason.
+Private attributes the kit reads or wraps, and upstream behaviour it compensates for. Each
+assertion names the first-party module that breaks if it fails. The kit's guards (caller binding,
+the error sanitiser, counters, spans, the session ceiling) all sit on these names, and a guard
+whose seam moved would otherwise be quietly off: `connector_app` refuses to start without the tool
+manager, and these tests say what else to re-read.
 
 **When one fails**, do not update the assertion and move on: read the module it names and decide
 whether the dependency is still right.
@@ -10,25 +12,22 @@ whether the dependency is still right.
 
 from __future__ import annotations
 
-import ast
 import inspect
-import textwrap
 from typing import Any
 
-import jsonschema  # type: ignore[import-untyped]
-import jsonschema.validators  # type: ignore[import-untyped]
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.tools import Tool, ToolManager
-from mcp.server.fastmcp.utilities.func_metadata import FuncMetadata
-from mcp.server.lowlevel import server as lowlevel
+import pytest
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+from mcp.server.mcpserver.tools import Tool, ToolManager
+from mcp.server.mcpserver.utilities.func_metadata import FuncMetadata
 from mcp.server.streamable_http import MCP_SESSION_ID_HEADER, StreamableHTTPServerTransport
-from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from mcp.server.streamable_http_manager import StreamableHTTPASGIApp, StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecurityMiddleware
 
 
-def _probe() -> FastMCP:
-    """A one-tool server, enough to exercise the handler registry and the tool cache."""
-    server = FastMCP("upstream-surface-probe")
+def _probe() -> MCPServer:
+    """A one-tool server, enough to exercise the tool manager and the handshake."""
+    server = MCPServer("upstream-surface-probe")
 
     @server.tool()
     def echo(text: str) -> str:
@@ -38,68 +37,113 @@ def _probe() -> FastMCP:
     return server
 
 
-def test_the_lowlevel_server_still_validates_through_a_module_global_named_jsonschema() -> None:
-    """`schema_cache.install_validator_cache` rebinds that global; there is no other seam.
+def test_the_tool_manager_is_where_the_kit_wraps_every_call() -> None:
+    """`app._tool_manager_of` and the four per-call wrappers replace `call_tool` on this object.
 
-    Validation happens in a closure the SDK registers at decoration time, so rebinding the name it
-    looks up is the narrowest intervention, and it fails silently if upstream imports `validate`
-    directly.
+    The manager receives the call's `Context` as its third argument, which is where the wrappers
+    read the request headers from; `MCPServer.call_tool` passes `convert_result=True`.
     """
-    assert hasattr(lowlevel, "jsonschema"), (
-        "mcp.server.lowlevel.server no longer has a module-global `jsonschema`; "
-        "mcp_server_kit/schema_cache.py rebinds exactly that name"
+    manager = _probe()._tool_manager
+    assert isinstance(manager, ToolManager)
+    assert callable(manager.get_tool)
+    assert callable(manager.list_tools)
+    parameters = list(inspect.signature(ToolManager.call_tool).parameters)
+    assert parameters[:4] == ["self", "name", "arguments", "context"], (
+        "ToolManager.call_tool changed its leading parameters; mcp_server_kit/app.py reads the "
+        "context from position 2 and validation.py forwards name, arguments, context"
     )
-    source = inspect.getsource(lowlevel)
-    assert "jsonschema.validate(instance=arguments, schema=tool.inputSchema)" in source, (
-        "the lowlevel CallToolRequest handler no longer validates arguments through "
-        "`jsonschema.validate`; mcp_server_kit/schema_cache.py memoises exactly that call"
-    )
-    assert (
-        "jsonschema.validate(instance=maybe_structured_content, schema=tool.outputSchema)" in source
-    ), (
-        "the lowlevel CallToolRequest handler no longer validates results through "
-        "`jsonschema.validate`; mcp_server_kit/schema_cache.py memoises exactly that call"
-    )
-    assert "except jsonschema.ValidationError" in source, (
-        "the handler no longer catches `jsonschema.ValidationError` off the module global; "
-        "mcp_server_kit/schema_cache.py's shim delegates that attribute for this reason"
-    )
+    assert "convert_result" in parameters
 
 
-def test_fastmcp_still_disables_the_lowlevel_servers_input_validation() -> None:
-    """Which of the two `jsonschema.validate` call sites actually runs, and it is only one.
+async def test_a_call_without_a_context_still_runs_and_answers_a_structured_result() -> None:
+    """`rpc.py` calls `MCPServer.call_tool` with no context and reads `structured_content`."""
+    server = MCPServer("upstream-surface-structured")
 
-    `FastMCP` registers call-tool with `validate_input=False`, so only the output schema reaches
-    jsonschema. The shim covers both, but `schema_cache.py`'s reasoning would need correcting if
-    this flipped.
+    @server.tool()
+    def numbers() -> dict[str, int]:
+        """Two numbers."""
+        return {"a": 1}
+
+    answer: Any = await server.call_tool("numbers", {})
+    assert answer.structured_content == {"a": 1}
+
+
+async def test_a_tool_body_valueerror_arrives_as_an_unexpected_error_withholding_its_text() -> None:
+    """The case `refusal.caller_text` exists for: the refusal's words are only on `__cause__`."""
+    server = MCPServer("upstream-surface-refusal")
+
+    @server.tool()
+    def refuses() -> str:
+        """Always refuses."""
+        raise ValueError("unknown solvent 'unobtainium'")
+
+    with pytest.raises(UnexpectedToolError) as raised:
+        await server.call_tool("refuses", {})
+    assert "unobtainium" not in str(raised.value), (
+        "upstream now carries a tool's ValueError text in UnexpectedToolError; "
+        "mcp_server_kit/refusal.py restores it and may now double it"
+    )
+    assert isinstance(raised.value.__cause__, ValueError)
+
+
+async def test_an_unknown_tool_and_a_bad_argument_stay_plain_tool_errors() -> None:
+    """`is_caller_safe` treats an unchained `ToolError`, or one chained to a ValueError, as safe."""
+    server = _probe()
+    with pytest.raises(ToolError) as unknown:
+        await server.call_tool("nope", {})
+    assert unknown.value.__cause__ is None
+    assert not isinstance(unknown.value, UnexpectedToolError)
+    with pytest.raises(ToolError) as invalid:
+        await server.call_tool("echo", {"text": 3})
+    assert isinstance(invalid.value.__cause__, ValueError)
+    assert not isinstance(invalid.value, UnexpectedToolError)
+
+
+def test_the_arguments_are_validated_through_the_tools_func_metadata() -> None:
+    """`finite.py` replaces `arg_model`, and `validation.py` the whole `FuncMetadata`, per tool."""
+    run = inspect.getsource(Tool.run)
+    assert "self.fn_metadata.validate_arguments(" in run, (
+        "Tool.run no longer validates through self.fn_metadata.validate_arguments; "
+        "mcp_server_kit/validation.py's pre-validation hand-off and finite.py's argument model "
+        "both rely on it"
+    )
+    assert {"arg_model", "output_schema"} <= set(FuncMetadata.model_fields)
+    tool = _probe()._tool_manager.get_tool("echo")
+    assert tool is not None
+    tool.fn_metadata = tool.fn_metadata  # assignable, which is how both modules install theirs
+
+
+def test_the_sdk_ships_its_own_spans_and_they_are_a_removable_middleware() -> None:
+    """`app._drop_the_sdk_spans` removes upstream's OpenTelemetry middleware by class name.
+
+    Its spans carry the caller's tool name and an exception's text, which `tracing.py`'s do not.
     """
-    source = inspect.getsource(FastMCP._setup_handlers)
-    assert "call_tool(validate_input=False)" in source, (
-        "FastMCP no longer disables the lowlevel input validation; mcp_server_kit/schema_cache.py "
-        "says only the output schema reaches jsonschema in this fleet"
+    names = [type(m).__name__ for m in _probe().middleware]
+    assert "OpenTelemetryMiddleware" in names, (
+        "upstream no longer installs OpenTelemetryMiddleware by default (or renamed it); "
+        "mcp_server_kit/app.py::_drop_the_sdk_spans needs re-reading"
     )
 
 
-def test_jsonschema_validate_is_still_check_schema_then_best_match() -> None:
-    """`cached_validate` is `jsonschema.validate` with the schema-side work hoisted out of the loop.
+def test_the_revision_is_stamped_on_the_lowlevel_server() -> None:
+    """`app._stamp_revision` assigns `_lowlevel_server.version`, which `MCPServer.version` reads."""
+    server = _probe()
+    server._lowlevel_server.version = "rev-123"
+    assert server.version == "rev-123"
 
-    Faithful only while upstream is `validator_for`, `check_schema`, construct, `best_match`, raise;
-    a new upstream step would silently be skipped.
+
+def test_the_session_manager_still_serves_through_asgi_app_and_the_two_attributes_it_reads() -> (
+    None
+):
+    """`sessions.py` wraps `session_manager.asgi_app` and sets two attributes on the manager.
+
+    The mounted app calls `session_manager.asgi_app`, not `handle_request`, so that is the entry to
+    wrap. A session takes the idle timeout and ceiling from the manager when it is minted.
     """
-    source = inspect.getsource(jsonschema.validators.validate)
-    for step in ("validator_for(schema)", "cls.check_schema(schema)", "best_match("):
-        assert step in source, (
-            f"jsonschema.validate no longer does `{step}`; "
-            "mcp_server_kit/schema_cache.py reimplements it minus the per-call check_schema"
-        )
-
-
-def test_the_session_manager_reads_its_idle_timeout_and_ceiling_when_it_mints() -> None:
-    """`sessions.py` sets two attributes rather than rebuilding the manager with the keywords.
-
-    Sound only because a session takes both from the manager when it is minted; rebuilding would
-    restate every constructor argument and drop whichever upstream adds next.
-    """
+    assert "self.session_manager.asgi_app(" in inspect.getsource(StreamableHTTPASGIApp.__call__), (
+        "the mounted ASGI app no longer calls session_manager.asgi_app; "
+        "mcp_server_kit/sessions.py wraps exactly that attribute"
+    )
     source = inspect.getsource(StreamableHTTPSessionManager._admit_session)
     assert "idle_timeout=self.session_idle_timeout" in source, (
         "a new session no longer takes its idle timeout from the manager at mint; "
@@ -114,8 +158,8 @@ def test_the_session_manager_reads_its_idle_timeout_and_ceiling_when_it_mints() 
 def test_a_request_in_flight_suspends_the_sessions_idle_deadline() -> None:
     """Upstream holds a session open while any request on it is in flight, a GET stream included.
 
-    `sessions.py` no longer wraps tool calls for this; without it a four-hour CREST search would be
-    reaped mid-stream with no error written. `test_sessions.py` drives it end to end.
+    Without it a four-hour CREST search would be reaped mid-stream with no error written.
+    `test_sessions.py` drives it end to end.
     """
     source = inspect.getsource(StreamableHTTPServerTransport.handle_request)
     assert "self._requests_in_flight += 1" in source
@@ -126,13 +170,14 @@ def test_a_request_in_flight_suspends_the_sessions_idle_deadline() -> None:
 
 
 def test_a_live_session_is_reachable_by_id_through_the_managers_instance_map() -> None:
-    """The private names `sessions.py` reads a session through, and the header it starts from.
-
-    Without `_server_instances` and `idle_scope`, the first lease cannot find or shorten a session.
-    """
-    manager = StreamableHTTPSessionManager(app=_probe()._mcp_server)
-    assert isinstance(manager._server_instances, dict)
-    assert hasattr(StreamableHTTPServerTransport(mcp_session_id=None), "idle_scope")
+    """The private names `sessions.py` reads a session through, and the header it starts from."""
+    server = _probe()
+    server.streamable_http_app()
+    assert isinstance(server.session_manager._server_instances, dict)
+    transport = StreamableHTTPServerTransport(mcp_session_id=None)
+    assert hasattr(transport, "idle_scope")
+    assert hasattr(transport, "is_terminated")
+    assert callable(transport.terminate)
     assert MCP_SESSION_ID_HEADER == "mcp-session-id"
 
 
@@ -150,38 +195,15 @@ def test_a_session_is_minted_exactly_when_the_session_id_header_is_absent() -> N
         "`mcp_server_kit.sessions._would_mint_a_session` mirrors that branch and has to be "
         "re-derived from whatever replaced it"
     )
-    # And the map it adds to is the one the ceiling counts, so "will mint" and "is counted" are
-    # about the same dict.
     admit = inspect.getsource(StreamableHTTPSessionManager._admit_session)
     assert "self._server_instances[session_id] = http_transport" in admit
 
 
-async def test_list_tools_rebuilds_a_tools_schema_objects_every_time() -> None:
-    """`list_tools` rebuilds a tool's schema objects every time, so `schema_cache` keys on content.
-
-    An identity-keyed cache would miss on every turn and, held weakly, could return a validator for
-    a different schema at a reused address.
-    """
-    import mcp.types as types
-
-    server = _probe()
-    handler: Any = server._mcp_server.request_handlers[types.ListToolsRequest]
-    seen = []
-    for _ in range(4):
-        await handler(types.ListToolsRequest(method="tools/list"))
-        tool = server._mcp_server._tool_cache["echo"]
-        seen.append((id(tool.inputSchema), id(tool.outputSchema)))
-    assert len(set(seen)) > 1, (
-        "tool schema objects are stable across tools/list now; mcp_server_kit/schema_cache.py "
-        "pays a canonical-JSON key per call to be safe against them not being"
-    )
-
-
 def test_a_session_is_recorded_in_a_second_map_only_for_an_authenticated_scope_user() -> None:
-    """Upstream records a session owner only for an authenticated scope user.
+    """Upstream records a session owner only for an authenticated requestor.
 
     `_drop_terminated_sessions` sweeps `_server_instances` but not `_session_owners`. That is sound
-    only while `BearerAuthMiddleware` sets no `AuthenticatedUser`; if upstream records owners
+    only while `BearerAuthMiddleware` sets no authenticated requestor; if upstream records owners
     unconditionally, or the kit adopts upstream's bearer middleware, deleted sessions leak there.
     """
     source = inspect.getsource(StreamableHTTPSessionManager._admit_session)
@@ -191,65 +213,33 @@ def test_a_session_is_recorded_in_a_second_map_only_for_an_authenticated_scope_u
         "other map stays empty in this fleet"
     )
     assert "self._session_owners[session_id] = requestor" in source
-    constructor = inspect.getsource(StreamableHTTPSessionManager.__init__)
-    assert "self._session_owners" in constructor, (
-        "upstream no longer keeps a second per-session map; re-read the sweep in "
-        "mcp_server_kit/sessions.py, which was written knowing about exactly this one"
-    )
 
 
-def test_the_tool_manager_and_the_transport_guard_still_have_the_shape_rpc_calls() -> None:
-    """`rpc.py` dispatches through the tool manager and runs the guard `/mcp` runs.
+def test_the_request_the_wrappers_read_headers_from_is_on_the_context() -> None:
+    """`ServerRequestContext.request` is the HTTP request; a context outside a request raises."""
+    from mcp.server.context import ServerRequestContext
+    from mcp.server.mcpserver import Context
 
-    It calls `ToolManager.call_tool(name, arguments, context=None, convert_result=True)`, reads
-    element 1 of the `(unstructured, structured)` pair that `FastMCP.call_tool` also hands the
-    transport, and awaits `TransportSecurityMiddleware.validate_request(request, is_post=True)`.
-    """
-    parameters = set(inspect.signature(ToolManager.call_tool).parameters)
-    assert {"context", "convert_result"} <= parameters, (
-        "ToolManager.call_tool no longer takes `context` and `convert_result`; "
-        "mcp_server_kit/rpc.py dispatches through both"
+    assert "request" in {f for f in ServerRequestContext.__dataclass_fields__}, (
+        "ServerRequestContext lost its `request`; app._request_headers and validation read it"
     )
-    assert "convert_result=True" in inspect.getsource(FastMCP.call_tool), (
-        "FastMCP.call_tool no longer asks the tool manager for the converted pair; "
-        "mcp_server_kit/rpc.py answers with the same element the transport does"
-    )
+    outside = Context(mcp_server=_probe())
+    with pytest.raises(ValueError):
+        outside.request_context  # noqa: B018 - the access is the assertion
+
+
+def test_the_transport_guard_still_has_the_shape_rpc_calls() -> None:
+    """`rpc.py` runs the guard `/mcp` runs: `validate_request(request, is_post=True)`."""
     assert {"request", "is_post"} <= set(
         inspect.signature(TransportSecurityMiddleware.validate_request).parameters
     ), "TransportSecurityMiddleware.validate_request changed; mcp_server_kit/rpc.py runs it"
 
 
-def test_the_validation_the_kit_moves_off_the_loop_is_still_upstream_s_six_lines() -> None:
-    """`validation._OffloadedValidation` copies `FuncMetadata.call_fn_with_arg_validation`.
-
-    For a large call it runs these statements itself, split at the validation, so a step upstream
-    adds here would be skipped on exactly those calls. `Tool.run` must still reach it through
-    `self.fn_metadata`, and still format a failure into its message, which is why the copy bounds a
-    failure in the worker thread.
-    """
-    source = textwrap.dedent(inspect.getsource(FuncMetadata.call_fn_with_arg_validation))
-    definition = ast.parse(source).body[0]
-    assert isinstance(definition, ast.AsyncFunctionDef)
-    statements = [ast.unparse(statement) for statement in definition.body]
-    if statements and statements[0].startswith(("'", '"')):  # the docstring
-        statements = statements[1:]
-    assert statements == [
-        "arguments_pre_parsed = self.pre_parse_json(arguments_to_validate)",
-        "arguments_parsed_model = self.arg_model.model_validate(arguments_pre_parsed)",
-        "arguments_parsed_dict = arguments_parsed_model.model_dump_one_level()",
-        "arguments_parsed_dict |= arguments_to_pass_directly or {}",
-        "if fn_is_async:\n    return await fn(**arguments_parsed_dict)\n"
-        "else:\n    return fn(**arguments_parsed_dict)",
-    ], (
-        "FuncMetadata.call_fn_with_arg_validation changed; mcp_server_kit/validation.py runs a "
-        "copy of it for every large tools/call"
-    )
-    run = inspect.getsource(Tool.run)
-    assert "await self.fn_metadata.call_fn_with_arg_validation(" in run, (
-        "Tool.run no longer validates through self.fn_metadata; mcp_server_kit/validation.py "
-        "replaces exactly that object"
-    )
-    assert 'raise ToolError(f"Error executing tool {self.name}: {e}") from e' in run, (
-        "Tool.run no longer formats the failure into its message; mcp_server_kit/validation.py "
-        "bounds it in the worker because it did"
-    )
+def test_upstream_guards_loopback_by_default_and_not_a_wide_host() -> None:
+    """Why `connector_app` passes its own settings: upstream's default is off for any other host."""
+    loopback = _probe()
+    loopback.streamable_http_app(host="127.0.0.1")
+    assert loopback.session_manager.security_settings is not None
+    wide = _probe()
+    wide.streamable_http_app(host="0.0.0.0")
+    assert wide.session_manager.security_settings is None

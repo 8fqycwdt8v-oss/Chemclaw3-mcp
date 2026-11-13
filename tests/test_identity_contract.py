@@ -24,12 +24,13 @@ from typing import ClassVar
 
 import anyio
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from chemclaw_contracts.rpc import WireRequest
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp_server_kit import connector_app, current_caller
 
 # Transcribed from `chemclaw.connectors.identity`. See the module docstring for why these are
@@ -68,7 +69,7 @@ class SlowWhoamiRequest(WireRequest):
 
 def _probe_app() -> uvicorn.Config:
     """A `connector_app` whose tools report the caller their own bodies can see."""
-    server = FastMCP("identity-probe")
+    server = MCPServer("identity-probe")
 
     @server.tool()
     def whoami() -> dict[str, str]:
@@ -132,13 +133,13 @@ def probe_url() -> Iterator[str]:
 async def _call_whoami(url: str, headers: dict[str, str]) -> dict[str, str]:
     """Open a real MCP session with `headers` and return what the tool body read."""
     async with (
-        httpx.AsyncClient(headers=headers) as client,
-        streamable_http_client(url, http_client=client) as (read, write, _),
+        httpx2.AsyncClient(headers=headers) as client,
+        streamable_http_client(url, http_client=client) as (read, write),
         ClientSession(read, write) as session,
     ):
         await session.initialize()
         result = await session.call_tool("whoami", {})
-        assert not result.isError
+        assert not result.is_error
         payload: dict[str, str] = json.loads(getattr(result.content[0], "text", "{}"))
         return payload
 

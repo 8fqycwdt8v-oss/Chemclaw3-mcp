@@ -2,8 +2,8 @@
 
 `engine/admission.py` has the measurement. Properties:
 
-- **The integration runs off the event loop.** FastMCP 1.x runs a synchronous tool on the loop,
-  which would stall every request and make a ceiling unreachable.
+- **The integration runs off the event loop.** An async tool body runs on the loop, which would
+  stall every request and make a ceiling unreachable.
 - **A full pod refuses promptly**, before any integration starts.
 - **The slot outlives a caller that gave up**, because cancellation does not stop the thread.
 - **Only the integrator is gated**, derived from the served surface.
@@ -104,7 +104,7 @@ def test_a_ceiling_below_one_is_refused_at_construction() -> None:
 async def test_the_integration_runs_off_the_event_loop(
     blocking: _BlockingIntegration,
 ) -> None:
-    """The defect under the missing ceiling: a synchronous tool runs on the loop in FastMCP 1.x."""
+    """The defect under the missing ceiling: the integration is not run on the loop."""
     blocking.finish.set()
     loop_thread = threading.get_ident()
     result = await tools.semibatch_accumulation_profile(**_DOSE)
@@ -146,7 +146,9 @@ async def test_a_call_its_signature_refuses_leaves_the_ceiling_where_it_was(
     escape with a slot held.
     """
     with pytest.raises(TypeError):
-        await tools.semibatch_accumulation_profile(**_DOSE, not_an_argument=1.0)
+        await tools.semibatch_accumulation_profile(  # type: ignore[call-arg]
+            **_DOSE, not_an_argument=1.0
+        )
     assert one_slot.in_flight == 0, "the malformed call kept its slot"
 
     blocking.finish.set()
@@ -198,7 +200,7 @@ def test_only_the_integrator_is_gated_and_it_is_gated() -> None:
     assert gated == {"semibatch_accumulation_profile"}
     for name in gated:
         assert inspect.iscoroutinefunction(served[name]), (
-            f"{name} is gated but synchronous, so FastMCP runs it on the loop and the gate never "
+            f"{name} is gated but synchronous, so MCPServer runs it on the loop and the gate never "
             "sees two in flight"
         )
 

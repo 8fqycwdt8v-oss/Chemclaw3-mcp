@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
 from chemclaw_contracts.rpc import RpcError
@@ -136,8 +137,8 @@ async def _session(base: str) -> AsyncIterator[ClientSession]:
     path rather than injected past it.
     """
     async with (
-        httpx.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
-        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx, _),
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {TOKEN}"}) as http_client,
+        streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,
     ):
         await session.initialize()
@@ -158,10 +159,10 @@ async def test_a_real_mcp_session_lists_and_calls_a_tool(running_server: str) ->
                 "species": ["CC(C)(C)P(C(C)(C)C)C(C)(C)C", "CC(C)(C)[O-]"],
             },
         )
-        assert result.isError is False
-        assert result.structuredContent is not None
+        assert result.is_error is False
+        assert result.structured_content is not None
         # The two roles the recorded vocabulary cannot express, over a real socket.
-        assert [s["role"] for s in result.structuredContent["species"]] == ["ligand", "base"]
+        assert [s["role"] for s in result.structured_content["species"]] == ["ligand", "base"]
 
         # The manifest is a claim about this surface; here is where the claim is checked against
         # the server that is actually running.
@@ -179,7 +180,7 @@ async def test_a_bad_argument_reaches_the_agent_as_a_usable_message(running_serv
             "name_reactions",
             {"reactions": [{"id": str(n), "reaction_smiles": BUCHWALD} for n in range(501)]},
         )
-        assert result.isError is True
+        assert result.is_error is True
         assert "batch limit" in str(result.content)
 
 
@@ -187,10 +188,10 @@ async def test_the_version_tool_answers_over_the_wire(running_server: str) -> No
     """The handshake a caller performs before storing any label from this deployment."""
     async with _session(running_server) as session:
         result = await session.call_tool("labeller_version", {})
-        assert result.isError is False
-        assert result.structuredContent is not None
-        assert result.structuredContent["version"].startswith("rxnlabel@")
-        assert "rdkit" in result.structuredContent["components"]
+        assert result.is_error is False
+        assert result.structured_content is not None
+        assert result.structured_content["version"].startswith("rxnlabel@")
+        assert "rdkit" in result.structured_content["components"]
 
 
 def test_the_bearer_credential_is_enforced_on_the_rpc_surface(running_server: str) -> None:
