@@ -133,7 +133,7 @@ async def _session(base: str) -> AsyncIterator[ClientSession]:
     """
     async with (
         httpx2.AsyncClient(
-            headers={"Authorization": f"Bearer {TOKEN}"}, timeout=httpx.Timeout(300.0)
+            headers={"Authorization": f"Bearer {TOKEN}"}, timeout=300.0
         ) as http_client,
         streamable_http_client(f"{base}/mcp", http_client=http_client) as (rx, tx),
         ClientSession(rx, tx) as session,

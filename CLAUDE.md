@@ -48,7 +48,7 @@ transport installed; `tools.py` is the MCP surface; `app.py` is three lines over
 3. The caller identity and trace context are re-bound per tool call, not taken from the handshake.
 4. A non-`ValueError` exception never reaches the model verbatim: it is replaced and logged with one
    `error_id` in both halves; a `ValueError` passes through redacted.
-5. `configure_logging()` forces (`FastMCP` calls `basicConfig` at import) and runs from the lifespan.
+5. `configure_logging()` forces (`MCPServer` calls `basicConfig` at import) and runs from the lifespan.
 6. Upstream's DNS-rebinding guard stays on; `MCP_ALLOWED_HOSTS` adds the Service's `name:port`.
 
 ## Authentication, identity and health
@@ -150,5 +150,6 @@ make run-<server>           # one server on its manifest's port with a dev token
   allowlist. `RUF100` is selected, so a `noqa` ruff did not ask for is itself an error.
 - **No `assert` in serving code** (`python -O` deletes it); use `if ...: raise`.
 - Images install `uv export --frozen` with `--require-hashes`; publishing needs the gate on that
-  revision (Jenkins `Preflight`). The `mcp` SDK stays on 1.x, matching Chemclaw3.
+  revision (Jenkins `Preflight`). The fleet serves on `mcp` 2; Chemclaw3, the client, is on 1.x (`mcp>=1.2.0,<2`), and
+  `tests/test_mcp1_client_interop.py` drives a real 1.x client against a running server.
 - Docstrings: what, why, invariants; ≤~10 lines; no history and no corrections of earlier prose.

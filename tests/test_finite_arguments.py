@@ -177,7 +177,7 @@ def test_every_float_argument_refuses_a_non_finite_value(
     root = manager.get_tool(tool).parameters
     arguments = {path[0]: _placed(root["properties"][path[0]], root, path[1:], bad)}
     with pytest.raises(ToolError) as refused:
-        asyncio.run(manager.call_tool(tool, arguments))
+        asyncio.run(tools.server.call_tool(tool, arguments))
     cause = refused.value.__cause__
     assert isinstance(cause, ValidationError), (
         f"{tool}({_spelled(path)}={bad}) reached the tool body instead of being refused at "

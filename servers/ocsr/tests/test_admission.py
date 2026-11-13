@@ -90,7 +90,7 @@ async def test_the_slot_is_held_until_the_reading_finishes_not_until_the_caller_
 async def test_a_call_its_signature_refuses_costs_no_slot(one_slot: Admission) -> None:
     """The work is built before the charge, so a `TypeError` cannot leak a slot."""
     with pytest.raises(TypeError):
-        await tools.structure_from_image(not_an_argument=1)
+        await tools.structure_from_image(not_an_argument=1)  # type: ignore[call-arg]
     assert one_slot.in_flight == 0
 
 

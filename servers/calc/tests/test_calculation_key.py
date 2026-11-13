@@ -189,6 +189,7 @@ async def test_a_crest_search_is_keyed_or_refused_exactly_where_the_search_is() 
         if crest_cli.is_available():
             keyed = await tools.calculation_key(tool, {"structure": water.model_dump()})
             assert keyed is not None
+            assert keyed.key is not None
             assert f"crest-{crest_cli.binary_version()}" in keyed.key.calc_version
             continue
         with pytest.raises(ValueError, match="crest"):

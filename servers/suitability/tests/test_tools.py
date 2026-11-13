@@ -7,6 +7,8 @@ over the wire in `test_server.py`.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from chemclaw_mcp_suitability import tools
 
@@ -17,7 +19,7 @@ def test_every_tool_returns_a_basis_that_names_its_formula() -> None:
     The same peak has two plate counts and two resolutions, so a bare number is not comparable with
     its limit; a new tool without a basis fails here.
     """
-    answers = [
+    answers: list[Any] = [
         tools.replicate_precision([100.0, 101.0, 99.0]),
         tools.plate_count(6.0, 0.2, "tangent"),
         tools.peak_symmetry(0.4, 0.17),

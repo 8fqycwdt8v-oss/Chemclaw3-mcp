@@ -118,7 +118,7 @@ servers/<name>/
 ├── README.md                    # what it serves, the exact artifact it reads, and who refreshes it
 ├── src/chemclaw_mcp_<name>/
 │   ├── engine/                  # pure computation — no FastAPI, no MCP, no network
-│   ├── tools.py                 # the FastMCP surface
+│   ├── tools.py                 # the MCPServer surface
 │   ├── app.py                   # connector_app(server, name=..., token_env=...)
 │   └── data/                    # records + dataset.json
 └── tests/
@@ -240,7 +240,7 @@ servers contained no log statement at all. Nobody skipped a step; there was no s
 Most of it you get for free and must not re-implement:
 
 - **Logging is configured by the app `connector_app` returns** (`mcp_server_kit.logging`), from its
-  `lifespan` and with `force=True` — because `FastMCP.__init__` has already called `basicConfig` by
+  `lifespan` and with `force=True` — because `MCPServer.__init__` has already called `basicConfig` by
   then, and because doing it in `connector_app` itself made reconfiguring the *importing* process's
   root logger a side effect of `import <your server>.app`. Never call `basicConfig`, `dictConfig`
   or `setLevel` in a server: `MCP_LOG_LEVEL`, `MCP_LOG_FORMAT` and `MCP_LOG_JSON` are the knobs,

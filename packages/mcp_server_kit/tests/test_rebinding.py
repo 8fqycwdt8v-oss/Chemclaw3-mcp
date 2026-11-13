@@ -197,7 +197,7 @@ def test_entries_are_added_after_loopback_in_order_without_duplicates() -> None:
     ]
 
 
-def test_an_app_built_for_a_wide_host_is_guarded_anyway(
+def test_a_server_built_with_the_guard_off_is_guarded_anyway(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Upstream builds no guard for `host="0.0.0.0"`; `connector_app` always passes one."""

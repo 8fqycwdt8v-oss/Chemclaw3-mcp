@@ -199,7 +199,7 @@ def test_a_session_is_minted_exactly_when_the_session_id_header_is_absent() -> N
     assert "self._server_instances[session_id] = http_transport" in admit
 
 
-def test_a_session_is_recorded_in_a_second_map_only_for_an_authenticated_requestor() -> None:
+def test_a_session_is_recorded_in_a_second_map_only_for_an_authenticated_scope_user() -> None:
     """Upstream records a session owner only for an authenticated requestor.
 
     `_drop_terminated_sessions` sweeps `_server_instances` but not `_session_owners`. That is sound

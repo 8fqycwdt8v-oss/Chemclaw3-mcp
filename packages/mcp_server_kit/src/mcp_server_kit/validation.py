@@ -110,7 +110,7 @@ def offload_large_argument_validation(server: MCPServer) -> None:
         try:
             kwargs = await asyncio.to_thread(_validated, tool.fn_metadata, arguments)
         except ValueError as exc:
-            raise ToolError(f"Error executing tool {name}: {exc}") from exc
+            raise ToolError(f"Error executing tool {tool.name}: {exc}") from exc
         token = _PREVALIDATED.set((arguments, kwargs))
         try:
             return await wrapped(name, arguments, context, convert_result=convert_result)

@@ -33,7 +33,7 @@ def test_a_dropped_answer_field_fails_the_check() -> None:
             schema = dict(tool.output_schema or {})
             schema["properties"] = {k: v for k, v in schema["properties"].items() if k != "version"}
             schema["required"] = [name for name in schema["required"] if name != "version"]
-            tool = tool.model_copy(update={"outputSchema": schema})
+            tool = tool.model_copy(update={"output_schema": schema})
         drifted.append(tool)
     with pytest.raises(AssertionError, match="name_reaction output"):
         assert_wire_contract(drifted, RXNLABEL_REQUESTS, RXNLABEL_RESPONSES)

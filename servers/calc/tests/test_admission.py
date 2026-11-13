@@ -130,7 +130,8 @@ async def test_a_full_pod_refuses_the_next_calculation_before_starting_it(
     )
 
     blocking.finish.set()
-    assert await first == "done"
+    finished: object = await first
+    assert finished == "done"
     await _settle()
     assert one_slot.in_flight == 0
 
