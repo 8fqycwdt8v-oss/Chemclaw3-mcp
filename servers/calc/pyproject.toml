@@ -38,6 +38,9 @@ dependencies = [
     "chemclaw-contracts",
     # Imported directly by this server's own engine metrics, not only through the kit.
     "prometheus-client>=0.20",
+    # `engine/config.py` imports it directly. Under mcp 1.x it arrived only through `mcp`; mcp 2 dropped it and the image
+    # failed its build-time single point with "No module named 'pydantic_settings'".
+    "pydantic-settings>=2.4",
     "numpy>=2.0",
     "rdkit>=2024.3.1",
     "geometric>=1.1",
