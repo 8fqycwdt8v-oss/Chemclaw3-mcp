@@ -125,5 +125,6 @@ index of what is in force.
 | [D-2026-10-23-chembl-is-vendored-only-as-share-alike-data-after-legal-review](D-2026-10-23-chembl-is-vendored-only-as-share-alike-data-after-legal-review.md) | ChEMBL is vendored as a segregated, attributed CC BY-SA 3.0 subset, after legal review the owner cleared (owner decision 2026-10-24) |
 | [D-2026-10-23-rk4-steps-at-half-its-stability-limit](D-2026-10-23-rk4-steps-at-half-its-stability-limit.md) | RK4's step floor sits at half its stability limit, and the step ceiling stays where it was |
 | [D-2026-11-01-structure-pictures-are-read-by-decimer-and-cropped-by-the-caller](D-2026-11-01-structure-pictures-are-read-by-decimer-and-cropped-by-the-caller.md) | Structure pictures are read by DECIMER (recognition only, in the lock), and cropped by the caller |
+| [D-2026-11-13-a-library-s-version-cap-is-overridden-only-on-a-passing-measurement](D-2026-11-13-a-library-s-version-cap-is-overridden-only-on-a-passing-measurement.md) | A library's version cap is overridden only on a passing measurement (tensorflow 2.21 over decimer's cap) |
 
 [`Chemclaw3`]: https://github.com/8fqycwdt8v-oss/Chemclaw3
