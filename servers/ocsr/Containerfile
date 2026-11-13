@@ -80,8 +80,9 @@ ENV HOME=/tmp
 
 COPY --from=build /wheels /wheels
 COPY --from=models /opt/models /opt/models
-RUN python -m pip install --no-cache-dir --no-index --find-links=/wheels \
-        chemclaw-contracts mcp-server-kit "chemclaw-mcp-ocsr[model]" \
+# `--no-deps` over the wheel files: the wheelhouse is exactly the locked closure, and pip's resolver would refuse
+# it (`decimer` declares `tensorflow<=2.20.0`, the lock holds 2.21). Everything in it is installed, nothing is resolved.
+RUN python -m pip install --no-cache-dir --no-index --no-deps /wheels/*.whl \
     && rm -rf /wheels
 
 # **System libraries for two imports, and the import check after them.** `decimer` depends on
