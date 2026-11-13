@@ -24,6 +24,8 @@ COPY servers/ocsr /build/servers/ocsr
 
 # Wheels, not an editable install: what ships is what a `pip install` of the two packages produces,
 # which is also what the tests import. RDKit and TensorFlow ship manylinux wheels, so nothing is compiled here.
+# The first pass is `--no-deps`: the export already names every package of the closure, and pip's own resolver would
+# refuse it, because `decimer` declares `tensorflow<=2.20.0` and the lock holds 2.21 (`pyproject.toml`, `override-dependencies`).
 # Two `pip wheel` passes with the build backend installed in front of them, and the split is the
 # point. The first pass resolves *nothing*: every third-party version and hash comes from `uv.lock`
 # by way of `uv export --frozen`, so what this image installs is what `make deps-audit` read. The
@@ -49,7 +51,7 @@ RUN python -m pip install --no-cache-dir --upgrade pip "uv>=0.8.17,<1" \
          --format requirements-txt -o /build/build-requirements.txt \
     && python -m pip install --no-cache-dir --require-hashes -r /build/build-requirements.txt \
     && python -m pip wheel --no-cache-dir --wheel-dir /wheels \
-         --require-hashes -r /build/requirements.txt \
+         --no-deps --require-hashes -r /build/requirements.txt \
     && python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --wheel-dir /wheels \
         ./packages/chemclaw_contracts ./packages/mcp_server_kit "./servers/ocsr[model]"
 
@@ -78,8 +80,9 @@ ENV HOME=/tmp
 
 COPY --from=build /wheels /wheels
 COPY --from=models /opt/models /opt/models
-RUN python -m pip install --no-cache-dir --no-index --find-links=/wheels \
-        chemclaw-contracts mcp-server-kit "chemclaw-mcp-ocsr[model]" \
+# `--no-deps` over the wheel files: the wheelhouse is exactly the locked closure, and pip's resolver would refuse
+# it (`decimer` declares `tensorflow<=2.20.0`, the lock holds 2.21). Everything in it is installed, nothing is resolved.
+RUN python -m pip install --no-cache-dir --no-index --no-deps /wheels/*.whl \
     && rm -rf /wheels
 
 # **System libraries for two imports, and the import check after them.** `decimer` depends on
