@@ -15,12 +15,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# DECIMER 2.8.1 (MIT) and the TensorFlow it runs on. TensorFlow 2.20 is the newest it allows and the
-# first of its line built against numpy 2, which the rest of the workspace lock already holds.
+# DECIMER 2.8.1 (MIT) and the TensorFlow it runs on. DECIMER declares `tensorflow<=2.20.0`; the workspace
+# overrides that cap and takes 2.21, which was measured to read the same 86 of 90 pictures
+# (`D-2026-11-13-a-library-s-version-cap-is-overridden-only-on-a-passing-measurement`).
 # Python 3.14 has no TensorFlow wheel, hence the marker.
 model = [
     "decimer==2.8.1; python_version < '3.14'",
-    "tensorflow>=2.16,<2.21; python_version < '3.14'",
+    "tensorflow>=2.16,<2.22; python_version < '3.14'",
 ]
 dev = ["httpx>=0.27", "pytest>=8.3", "pytest-asyncio>=0.24", "pyyaml>=6.0"]
 

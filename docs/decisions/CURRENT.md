@@ -103,6 +103,7 @@ One line per record, grouped by area. The record itself is the [ledger](README.m
 - [GESTIS is not a source, and the reason outlives the build](D-2026-09-26-gestis-is-not-a-source-and-the-reason-outlives-the-build.md)
 - [ChEMBL is vendored only as share-alike data, after legal review](D-2026-10-23-chembl-is-vendored-only-as-share-alike-data-after-legal-review.md)
 - [Structure pictures are read by DECIMER, and cropped by the caller](D-2026-11-01-structure-pictures-are-read-by-decimer-and-cropped-by-the-caller.md)
+- [A library's version cap is overridden only on a passing measurement](D-2026-11-13-a-library-s-version-cap-is-overridden-only-on-a-passing-measurement.md)
 - [A derivable number the fleet held four times](D-2026-09-16-a-derivable-number-the-fleet-held-four-times.md)
 - [A transcription is proven equal, not argued better](D-2026-09-16-a-transcription-is-proven-equal-not-argued-better.md)
 - [A default ceiling is a silent truncation](D-2026-09-16-a-default-ceiling-is-a-silent-truncation.md)
