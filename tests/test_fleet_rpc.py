@@ -75,7 +75,7 @@ for name, wanted in spec["backends"].items():
     }
     for tool, arguments in wanted:
         r = client.post(f"/rpc/{tool}", json=arguments, headers=auth)
-        over_mcp = asyncio.run(tools.server.call_tool(tool, arguments))[1]
+        over_mcp = asyncio.run(tools.server.call_tool(tool, arguments)).structured_content
         answer["parity"][tool] = [r.status_code, r.json(), over_mcp]
     out[name] = answer
 json.dump(out, sys.stdout)

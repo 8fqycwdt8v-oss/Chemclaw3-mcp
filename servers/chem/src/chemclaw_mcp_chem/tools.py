@@ -138,7 +138,7 @@ def _as_tool_result(answer: ResolvedCompound | UnrecognisedCompound) -> CallTool
     structured = answer.model_dump(mode="json") if isinstance(answer, ResolvedCompound) else None
     return CallToolResult(
         content=[TextContent(type="text", text=text)],
-        structuredContent={"result": structured},
+        structured_content={"result": structured},
     )
 
 

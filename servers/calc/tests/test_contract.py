@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from chemclaw_contracts.calc import CALC_REQUESTS, CALC_RESPONSES, CalculationKeyRequest, Structure
 from chemclaw_mcp_calc import tools
-from mcp.types import Tool
+from mcp.types import CallToolResult, Tool
 from mcp_server_kit.testing import assert_wire_contract
 from pydantic import BaseModel, ValidationError
 
@@ -40,7 +40,7 @@ def _served() -> list[Tool]:
 def _drifted(served: Sequence[Tool], **replace: Any) -> list[Tool]:
     """`served` with the named tools' `inputSchema` replaced, to prove the check bites."""
     return [
-        tool.model_copy(update={"inputSchema": replace[tool.name]})
+        tool.model_copy(update={"input_schema": replace[tool.name]})
         if tool.name in replace
         else tool
         for tool in served
@@ -109,7 +109,7 @@ def test_a_dropped_answer_field_fails_the_check() -> None:
             schema["properties"] = {
                 k: v for k, v in schema["properties"].items() if k != "structure_id"
             }
-            tool = tool.model_copy(update={"outputSchema": schema})
+            tool = tool.model_copy(update={"output_schema": schema})
         drifted.append(tool)
     with pytest.raises(AssertionError, match=r"calculation_key output"):
         _check(drifted)
@@ -123,12 +123,19 @@ def test_the_unlisted_allowance_is_the_only_thing_hiding_the_structure_id() -> N
         )
 
 
+def _structured(tool: str, arguments: dict[str, Any]) -> Any:
+    """The structured half of the answer `tool` gives over MCP."""
+    result = asyncio.run(tools.server.call_tool(tool, arguments))
+    assert isinstance(result, CallToolResult)
+    return result.structured_content
+
+
 @pytest.mark.parametrize("tool", ["embed_structure", "combine_structures"])
 def test_a_structure_answer_carries_the_content_address_the_contract_names(tool: str) -> None:
     """The field the schema omits is on a real answer, and the contract model reads that answer."""
-    _, water = asyncio.run(tools.server.call_tool("embed_structure", {"smiles": "O"}))
+    water = _structured("embed_structure", {"smiles": "O"})
     arguments = {"smiles": "O"} if tool == "embed_structure" else {"first": water, "second": water}
-    _, answer = asyncio.run(tools.server.call_tool(tool, arguments))
+    answer = _structured(tool, arguments)
     parsed = Structure.model_validate(answer)
     assert parsed.structure_id is not None
     assert parsed.structure_id.startswith("st_")

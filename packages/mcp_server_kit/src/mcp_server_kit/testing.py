@@ -26,7 +26,7 @@ from typing import Any, Literal, Self
 
 # `[testing]`-extra only: drives a running server and is never imported by a serving image.
 import httpx  # noqa: TID253
-import httpx2
+import httpx2  # noqa: TID253
 import yaml
 from chemclaw_contracts import CONTRACT_VERSION_PATTERN
 from chemclaw_contracts.rpc import rpc_path

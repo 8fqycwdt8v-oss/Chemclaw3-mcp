@@ -146,7 +146,9 @@ async def test_a_call_its_signature_refuses_leaves_the_ceiling_where_it_was(
     escape with a slot held.
     """
     with pytest.raises(TypeError):
-        await tools.semibatch_accumulation_profile(**_DOSE, not_an_argument=1.0)
+        await tools.semibatch_accumulation_profile(  # type: ignore[call-arg]
+            **_DOSE, not_an_argument=1.0
+        )
     assert one_slot.in_flight == 0, "the malformed call kept its slot"
 
     blocking.finish.set()
