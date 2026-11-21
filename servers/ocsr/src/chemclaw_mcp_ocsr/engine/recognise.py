@@ -27,6 +27,9 @@ RDLogger.DisableLog("rdApp.*")  # type: ignore[attr-defined]
 #: (2026-11-01, `scripts/evaluate.py`, 90 RDKit depictions of 30 drugs and intermediates in three
 #: styles): the 4 wrong readings had a lowest token of 0.52-0.63; at 0.7 all 4 are flagged and 6 of
 #: the 86 right ones are too. At 0.5 none of the wrong ones would be.
+#: Not re-tuned since: on 34 real patent and hand-drawn crops (README, "Measured on real document
+#: crops") 0.7 flags 8 of 9 wrong readings and 9 of 25 right ones; 34 crops are too few to
+#: move it.
 REVIEW_BELOW: Final = 0.7
 
 CAVEAT: Final = (
