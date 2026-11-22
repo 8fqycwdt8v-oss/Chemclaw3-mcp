@@ -71,6 +71,105 @@ either model, and the omeprazole misreading came back with `needs_review: true` 
 models load in 18 s and hold **4.27 GB** resident, peaking at **4.52 GB** after a reading with each;
 a reading took 2.9-4.4 s. Hence the pod's 5 Gi request and 6 Gi limit; at 4 Gi it is killed.
 
+## Measured on real document crops (2026-11-21)
+
+`scripts/evaluate_crops.py` reads 34 crops of single structures through the server's own engine
+(DECIMER 2.8.1, TensorFlow 2.21, CPU). Each crop comes from a real patent drawing or a real hand
+drawing and carries a label its data publisher produced, not DECIMER: the MolFile that went with the
+patent drawing, or the SMILES of the molecule a person was asked to draw. Provenance, licence, label
+origin, hashes and audit of every crop are in [`data/real_crops_manifest.csv`](data/real_crops_manifest.csv),
+per-crop readings in [`data/real_crops_results.csv`](data/real_crops_results.csv) (and, with
+`hand_drawn=False` for every crop, [`data/real_crops_results_hand_drawn_off.csv`](data/real_crops_results_hand_drawn_off.csv); see
+[`data/NOTICE.md`](data/NOTICE.md) for what may be reused). The images are not in the repository.
+Every number below regenerates with `evaluate_crops.py --summarise` from those two files; the draw
+and its filter are in `scripts/select_real_crops.py` (seed 20261121; one connected fragment, no
+R-group, 6-100 heavy atoms, source file at most 450 kB, short side at least 32 px).
+
+**Headline: point estimate 73.5 % exact (25 of 34); the 95 % Wilson interval, 57-85 %, includes the
+80 % bar.** The crops do not show the reader is below 80 %; they show it is not clearly above, and
+clearly worse than on its own drawings. Read the rate as a description of this set, not of a
+population: the strata were fixed by plan, 26 of 34 crops are US patent drawings, there are no journal
+figures, and some crops share a patent (`uspto-02` and `-03`; `clef-01` and `-05`), so the interval
+is, if anything, too narrow. The comparison with 86 of 90 (95.6 %) on RDKit drawings is confounded:
+30 drug and intermediate molecules in three drawing styles against larger patent molecules and
+CDK-depict stress cases (the hand-drawn set), drawn by different people and renderers.
+
+| Stratum | Document | Crops | Exact (full InChIKey) | 95 % interval | Same skeleton | Wrong, flagged |
+| --- | --- | --- | --- | --- | --- | --- |
+| usptoclean | US patent application drawings | 12 | 9 (75 %) | 47-91 % | 9 | 3 of 3 |
+| uspto | US patent grant drawings | 8 | 6 (75 %) | 41-93 % | 6 | 2 of 2 |
+| clef | patent drawings, CLEF-IP 2012 | 6 | 4 (67 %) | 30-90 % | 5 | 2 of 2 |
+| hdm | hand-drawn, hand-drawn model | 8 | 6 (75 %) | 41-93 % | 6 | 1 of 2 |
+| **All** | | **34** | **25 (73.5 %)** | **57-85 %** | 26 | **8 of 9** |
+
+Other ways to count the same readings (every one is below 80 % except the last, which leaves out
+every crop the audit questions and so is the most favourable cut, not the result):
+
+| Cut | Exact | Rate | 95 % interval |
+| --- | --- | --- | --- |
+| all crops, model chosen by the manifest | 25 / 34 | 73.5 % | 57-85 % |
+| the default `hand_drawn=False` for every crop | 24 / 34 | 70.6 % | 54-83 % |
+| patent strata only | 19 / 26 | 73.1 % | |
+| without the probable label error (`clef-06`) | 25 / 33 | 75.8 % | 59-87 % |
+| also without the cut-off crop (`usptoclean-06`) | 25 / 32 | 78.1 % | 61-89 % |
+| also without the out-of-scope drawing (`hdm-07`, arguable) | 25 / 31 | 80.6 % | 64-91 % |
+
+**The `needs_review` flag** (least token confidence below 0.7) catches 8 of the 9 wrong readings (7
+of 8 if `clef-06` is a label error), but flags 17 of the 34 crops, so only 8 of 17 flags are right
+(7 of 17 without `clef-06`): high recall, low precision, and half of all crops would go to a person.
+The model's least token confidence separates wrong from right readings with an AUROC of 0.83 (9
+wrong readings: a wide uncertainty). The sweep on these crops:
+
+| Threshold | Crops flagged | Wrong flagged (of 9) | Right flagged | Precision |
+| --- | --- | --- | --- | --- |
+| 0.5 | 3 (9 %) | 2 | 1 | 67 % |
+| 0.6 | 7 (21 %) | 5 | 2 | 71 % |
+| **0.7 (shipped)** | 17 (50 %) | 8 | 9 | 47 % |
+| 0.8 | 24 (71 %) | 8 | 16 | 33 % |
+| 0.9 | 27 (79 %) | 8 | 19 | 30 % |
+
+The one wrong reading that 0.7 misses, `hdm-08`, is a confident error (0.93): a hand-drawn vinyl bond
+read as an ethylene link, and a threshold that catches it flags at least 30 of the 34 crops. A
+`needs_review` of false is still not proof of correctness. The 0.7 threshold was set on RDKit
+drawings and was not re-tuned on these crops (34 crops are too few to tune a threshold). A bias of
+the least token confidence with molecule size, which one would expect, is weak here: Spearman
+-0.06 against heavy-atom count.
+
+**The nine wrong readings**, each looked at against its picture by one rater (the audit is
+single-rater; classes are in the manifest): `usptoclean-04` a zinc atom invented next to aniline
+(0.21, model error); `usptoclean-06` a tritium invented on a methoxy group whose picture is cut off
+(0.58, bad crop); `usptoclean-11` fluorine and chlorine swapped (0.60, model error); `uspto-07` a
+benzene ring read as cyclohexadiene (0.44, model error); `uspto-08` a lost C=C (0.53, model error);
+`clef-02` a lost E configuration (0.54, same skeleton, model error); `clef-06` a reading that matches
+the picture but not the label (0.66, a probable label error, unconfirmed: the picture shows four
+methyl-ester arms, the label has three and an acetoxymethyl arm); `hdm-07` a hand drawing of an
+iodine chain (0.62, out of scope, arguable); `hdm-08` the confident vinyl error above.
+
+**Hand drawings.** With the hand-drawn model 6 of 8 are exact; the printed-structure model
+(`hand_drawn=False`, the default a caller gets) reads 5 of 8 and flags all three misreadings
+(0.43-0.52). Eight crops cannot rank the two models. The hand-drawn molecules are CDK-depict stress
+cases (unusual elements, charges, hypervalent atoms), not what a chemist draws.
+
+**Limits.** The patent crops are clean, pre-cropped benchmark images, not a chemist's screenshot of a
+page, so they probably flatter the result. USPTO-style images were part of DECIMER's training data,
+so the patent strata may be optimistic; whether any crop is in the training set was not checked.
+There are no journal-figure crops. Finding structures on a page is still not served.
+
+Sources, licences and attribution (the manifest repeats this per crop; where a primary licence is not
+known the manifest says so rather than guess):
+
+| Stratum | Source | Licence / status |
+| --- | --- | --- |
+| usptoclean | USPTO-30K, `docling-project/USPTO-30K` (Morin et al., MolGrapher, ICCV 2023) | CDLA-Permissive-1.0 ([text](https://cdla.dev/permissive-1-0/)) for the dataset; US patent text and drawings are typically not subject to copyright restrictions, with limited exceptions (USPTO) |
+| uspto | USPTO set of Rajan et al., J Cheminform 12, 60 (2020), [doi:10.1186/s13321-020-00465-0](https://doi.org/10.1186/s13321-020-00465-0); read from the Hugging Face mirror `Keylab/OCSR-Benchmarks` | the mirror states no licence; same USPTO caveat for the drawings |
+| clef | CLEF-IP 2012 test set, via the same mirror | no terms found: the manifest withholds these six labels and readings, keeps `source_id` and hashes; evaluation only, images not redistributed |
+| hdm | "DECIMER - Hand-drawn molecule images dataset", [Zenodo 7617107](https://doi.org/10.5281/zenodo.7617107) | CC BY 4.0 ([text](https://creativecommons.org/licenses/by/4.0/)); authors as listed on the record; images re-encoded as RGB PNG and a random subset used, no other change |
+
+Dataset revisions were not recorded (`unknown` in the manifest); all four were retrieved on
+2026-11-21. Excluded on purpose: the UOB set (scans of a commercial catalogue), the ACS set
+(publisher copyright), JPO (licence unknown), Indigo, ChemDraw and Staker (synthetic), and the
+MolMiner journal set (no labels).
+
 ## The model
 
 | | |
