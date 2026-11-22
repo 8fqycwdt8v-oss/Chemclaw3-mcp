@@ -19,7 +19,7 @@ tetrahydrofuran,THF,109-99-9,C1CCOC1,C4H8O,72.11,66.0,-108.4,0.889,-14,7.6,16.8,
 "1,4-dioxane",dioxane,123-91-1,C1COCCO1,C4H8O2,88.11,101.3,11.8,1.034,12,2.2,17.5,1.8,9.0,miscible,yes,2,380,highly_hazardous,highly_flammable;peroxide_former;carcinogen_cat1b;svhc,,,,,,
 diethyl ether,ether;Et2O,60-29-7,CCOCC,C4H10O,74.12,34.6,-116.3,0.713,-45,4.3,14.5,2.9,5.1,partial,yes,3,5000,hazardous,extremely_flammable;peroxide_former,,,,26.52,,
 methyl tert-butyl ether,MTBE;TBME,1634-04-4,COC(C)(C)C,C5H12O,88.15,55.2,-109.0,0.740,-28,4.5,14.8,4.3,5.0,partial,yes,3,5000,problematic,extremely_flammable;peroxide_former,,,,,,
-cyclopentyl methyl ether,CPME,5614-37-9,COC1CCCC1,C6H12O,100.16,106.0,-140.0,0.860,-1,4.76,16.7,4.3,4.3,partial,yes,not_listed,,problematic,highly_flammable;peroxide_former,,,,,,
+cyclopentyl methyl ether,CPME,5614-37-9,COC1CCCC1,C6H12O,100.16,106.0,-140.0,0.860,-1,4.76,16.7,4.3,4.3,partial,yes,2,1500,problematic,highly_flammable;peroxide_former,,,,,,
 dichloromethane,DCM;methylene chloride;MDC,75-09-2,ClCCl,CH2Cl2,84.93,39.6,-96.7,1.326,,8.9,17.0,7.3,7.1,partial,no,2,600,hazardous,carcinogen_cat2;stot_se,4.53691,1327.016,-20.474,28.06,233.0,313.0
 chloroform,trichloromethane,67-66-3,ClC(Cl)Cl,CHCl3,119.38,61.2,-63.5,1.489,,4.8,17.8,3.1,5.7,immiscible,no,2,60,highly_hazardous,carcinogen_cat2;reprotoxic_cat2;stot_re,4.20772,1233.129,-40.953,29.24,215.0,334.4
 "1,2-dichloroethane","EDC;1,2-DCE",107-06-2,ClCCCl,C2H4Cl2,98.96,83.5,-35.7,1.253,13,10.4,19.0,7.4,4.1,immiscible,no,1,5,highly_hazardous,highly_flammable;carcinogen_cat1b,,,,,,
