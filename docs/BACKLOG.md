@@ -50,10 +50,19 @@ Related: [`decisions/`](decisions/) — a row that turns into a decision leaves 
 
 ## 2b — Reading structure pictures (`servers/ocsr`)
 
-- [ ] **Measure `ocsr` on real document crops, not RDKit depictions.** `servers/ocsr/scripts/evaluate.py`
-  draws its own images, the easy case DECIMER was trained on; the 86 / 90 and the 0.7 review threshold
-  (`servers/ocsr/src/chemclaw_mcp_ocsr/engine/recognise.py`) are unproven on scans, journal artwork and
-  photos. Needs 30+ crops with known structures from documents the site may share.
+- [ ] **Compare MolScribe with DECIMER on real crops.** Measured 2026-11-21 (`servers/ocsr/README.md`,
+  "Measured on real document crops"): DECIMER reads 25 of 34 patent and hand-drawn crops exactly
+  (73.5 %, 95 % interval 57-85 %, which includes the 80 % bar of
+  `D-2026-11-01-structure-pictures-are-read-by-decimer-and-cropped-by-the-caller`) and its
+  `needs_review` flag catches 8 of 9 misreadings at the price of flagging half the crops. The
+  decision record's revisit condition asks for MolScribe (MIT, `yujieq/MolScribe` checkpoint).
+  Do it as a paired comparison, not two rates: both readers on the same crops, McNemar's test on the
+  discordant pairs, and the flagging compared too (sweep and AUROC of each reader's confidence).
+  Add a held-out set neither model has seen (US patents published after both training cut-offs, and
+  6 or more figures from CC-BY open-access papers), because the patent crops may overlap DECIMER's
+  training data. Fix the decision rule before running it, including the case where the interval
+  straddles 80 %. The 34 images are re-fetched by the `source_id` column or redrawn by
+  `servers/ocsr/scripts/select_real_crops.py`.
 - [ ] **Measure a reading's seconds on the 2-CPU pod.** `WORST_READING_SECONDS` in
   `servers/ocsr/src/chemclaw_mcp_ocsr/engine/admission.py` is the Mac's slowest (2.6 s) doubled, an
   estimate; the ceiling is derived from it.
