@@ -259,6 +259,9 @@ module = [
     # through `engine/backend.py`.
     "DECIMER.*",
     "tensorflow.*",
+    # The seeded crop draw (`servers/ocsr/scripts/select_real_crops.py`) reads the benchmark
+    # parquet files with pyarrow, a dev-time script dependency that is not installed here.
+    "pyarrow.*",
 ]
 ignore_missing_imports = true
 
