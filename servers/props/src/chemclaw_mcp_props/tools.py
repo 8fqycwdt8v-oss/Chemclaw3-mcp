@@ -210,7 +210,7 @@ def solvent_properties(name: str) -> SolventRecord:
     Two fields are routinely misread, so read them carefully. `flash_point_c` is `null` for
     solvents that genuinely have none (dichloromethane, chloroform, water) — that is "no flash
     point", not "flash point at 0 °C". `ich_class` is `not_listed` for solvents ICH Q3C does not
-    name (CPME, dimethyl carbonate, propylene carbonate); that means the guideline is silent, not
+    name (dimethyl carbonate, propylene carbonate); that means the guideline is silent, not
     that the solvent is unrestricted, and a limit still has to be justified.
 
     Args:

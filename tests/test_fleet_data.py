@@ -65,6 +65,39 @@ def test_the_three_answers_to_molecular_mass_agree() -> None:
     assert compared >= 40, f"only {compared} solvents carried a mass — did the table lose a column?"
 
 
+#: Solvents where `props` and `safety` still give a different ICH Q3C answer. Triethylamine:
+#: `props` says class 3 / 5000 ppm, `safety` class 2 / 640 ppm; which one transcribes the guideline
+#: needs the primary document (Chemclaw3-mcp issue 212). The assertion is on the exact set, so
+#: fixing it, or a new disagreement, fails here until the set says what is true.
+_KNOWN_Q3C_DISAGREEMENTS = {"triethylamine"}
+
+
+def test_the_two_tables_that_both_hold_ich_q3c_limits_agree() -> None:
+    """`props` (per solvent) and `safety` (the transcribed guideline) must not answer differently.
+
+    Found 2026-11-22: `props` recorded cyclopentyl methyl ether as not listed while `safety` held
+    its class 2 / 1500 ppm row, so a chemist got two answers to one question from two tools.
+    """
+    from chemclaw_mcp_props.engine import records
+    from chemclaw_mcp_safety.engine import ich
+
+    disagreeing: set[str] = set()
+    compared = 0
+    for solvent in records.all_solvents():
+        hits = (ich.impurity_limit(name).limit for name in (solvent.name, *solvent.aliases))
+        hit = next((h for h in hits if h is not None and "Q3C" in h.guideline), None)
+        if hit is None:
+            continue  # a name `safety` does not resolve (p-xylene, n-butyl acetate)
+        compared += 1
+        ppm = [limit.value for limit in hit.limits if limit.unit == "ppm"]
+        if solvent.ich_class != hit.limit_class.removeprefix("Class ") or (
+            ppm and ppm[0] != solvent.ich_limit_ppm
+        ):
+            disagreeing.add(solvent.name)
+    assert compared >= 25, f"only {compared} solvents were found in both tables; the lookup drifted"
+    assert disagreeing == _KNOWN_Q3C_DISAGREEMENTS, sorted(disagreeing)
+
+
 def test_the_reagent_table_two_servers_carry_is_one_file() -> None:
     """`chem` and `safety` both ship the bench-reagent corpus. It must be the *same* corpus."""
     copies = [
